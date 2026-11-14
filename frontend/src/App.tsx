@@ -20,7 +20,7 @@ const Login = lazy(() => import('./pages/Login'));
 const AdminPanelPage = lazy(() => import('./pages/AdminPanelPage'));
 const LogPage = lazy(() => import('./pages/LogPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
-
+//tes
 // Components
 import Navbar from './components/Navbar';
 import LoadingSpinner from './components/LoadingSpinner';
