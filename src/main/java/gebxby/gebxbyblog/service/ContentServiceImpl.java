@@ -3,6 +3,7 @@ package gebxby.gebxbyblog.service;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -30,12 +31,14 @@ import org.springframework.web.server.ResponseStatusException;
 import gebxby.gebxbyblog.dto.AnalyticsResponse;
 import gebxby.gebxbyblog.dto.ContentImageRequest;
 import gebxby.gebxbyblog.dto.ContentRequest;
+import gebxby.gebxbyblog.dto.ContentRepostRequest;
 import gebxby.gebxbyblog.dto.ContentResponse;
 import gebxby.gebxbyblog.dto.ContentStatsResponse;
 import gebxby.gebxbyblog.dto.ContentProfileStatsResponse;
 import gebxby.gebxbyblog.dto.FeedResponse;
 import gebxby.gebxbyblog.dto.VoteBatchResponse;
 import gebxby.gebxbyblog.model.Content;
+import gebxby.gebxbyblog.model.ContentRepostReference;
 import gebxby.gebxbyblog.model.ContentVote;
 import gebxby.gebxbyblog.model.User;
 import gebxby.gebxbyblog.model.VoteDirection;
@@ -153,7 +156,7 @@ public class ContentServiceImpl implements ContentService {
     public ContentResponse addContent(ContentRequest request, User author) {
         userService.ensureActive(author);
         Content content = new Content();
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         content.setIdContent(UUID.randomUUID());
         articlePolicy.applyPublishedFields(content, request);
         content.setStatus(STATUS_PUBLISHED);
@@ -170,13 +173,67 @@ public class ContentServiceImpl implements ContentService {
     }
 
     @Override
+    public ContentResponse repost(UUID contentId, ContentRepostRequest request, User author) {
+        userService.ensureActive(author);
+        Content original = getContentOrThrow(contentId);
+        if (!isPublished(original)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tulisan tidak ditemukan");
+        }
+        String type = request == null || request.type() == null ? "REPOST" : request.type().trim().toUpperCase(java.util.Locale.ROOT);
+        if (!"REPOST".equals(type) && !"QUOTE".equals(type)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Jenis repost tidak valid");
+        }
+        String quoteText = request == null || request.text() == null ? "" : request.text().trim();
+        if (quoteText.length() > 2_000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Kutipan maksimal 2.000 karakter");
+        }
+        if ("QUOTE".equals(type) && quoteText.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Isi komentar quote wajib diisi");
+        }
+
+        ContentRepostReference reference = original.getRepostReference();
+        if (reference == null) {
+            reference = new ContentRepostReference();
+            reference.setIdContent(original.getIdContent());
+            reference.setHead(original.getHead());
+            reference.setPreview(org.jsoup.Jsoup.parse(original.getParagrafs() == null ? "" : original.getParagrafs()).text());
+            reference.setKategori(original.getKategori());
+            reference.setCreatedAt(original.getCreatedAt());
+            reference.setUser(userSnapshotService.snapshot(original.getUser()));
+            if (reference.getPreview().length() > 360) reference.setPreview(reference.getPreview().substring(0, 360));
+        }
+
+        String repostBody = "QUOTE".equals(type)
+                ? "<p>" + org.springframework.web.util.HtmlUtils.htmlEscape(quoteText).replace("\n", "<br>") + "</p>"
+                : "<p>Repost</p>";
+        Content repost = new Content();
+        repost.setIdContent(UUID.randomUUID());
+        articlePolicy.applyPublishedFields(repost, new ContentRequest(original.getHead(), null, repostBody,
+                original.getKategori(), List.of()));
+        repost.setUser(userSnapshotService.snapshot(author));
+        repost.setStatus(STATUS_PUBLISHED);
+        repost.setRepostType(type);
+        repost.setRepostReference(reference);
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        repost.setCreatedAt(now);
+        repost.setUpdatedAt(now);
+        Content saved = contentRepository.save(repost);
+        recordPublicationSafely(saved, author);
+        notifyContentPublishedSafely(saved, author);
+        if ("QUOTE".equals(type)) notifyContentMentionsSafely(saved, author);
+        invalidateContentCaches();
+        requestSeoRefreshSafely("content-reposted");
+        return mapper.toContentResponse(saved, VoteDirection.NONE, false);
+    }
+
+    @Override
     public ContentResponse saveDraft(UUID draftId, ContentRequest request, User author) {
         userService.ensureActive(author);
         Content draft = draftId == null ? new Content() : getContentOrThrow(draftId);
         if (draftId == null) {
             draft.setIdContent(UUID.randomUUID());
             draft.setUser(userSnapshotService.snapshot(author));
-            draft.setCreatedAt(LocalDateTime.now());
+            draft.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
         } else {
             requireOwnerOrAdmin(draft, author);
             if (!isDraft(draft)) {
@@ -186,7 +243,7 @@ public class ContentServiceImpl implements ContentService {
         }
         articlePolicy.applyDraftFields(draft, request);
         draft.setStatus(STATUS_DRAFT);
-        draft.setUpdatedAt(LocalDateTime.now());
+        draft.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
         Content saved = contentRepository.save(draft);
         invalidateContentCaches();
         return mapper.toContentResponse(saved, resolveUserVote(saved.getIdContent(), author), true);
@@ -202,7 +259,7 @@ public class ContentServiceImpl implements ContentService {
         }
         refreshAuthorSnapshot(draft, author);
         articlePolicy.applyPublishedFields(draft, request);
-        LocalDateTime publishedAt = LocalDateTime.now();
+        LocalDateTime publishedAt = LocalDateTime.now(ZoneOffset.UTC);
         draft.setStatus(STATUS_PUBLISHED);
         draft.setCreatedAt(publishedAt);
         draft.setUpdatedAt(publishedAt);
@@ -253,7 +310,12 @@ public class ContentServiceImpl implements ContentService {
 
     @Override
     public FeedResponse profileFeedPage(UUID authorId, int page, int limit, String sort, User viewer) {
-        return feedService.profileFeedPage(authorId, page, limit, sort, viewer);
+        return feedService.profileFeedPage(authorId, page, limit, sort, false, viewer);
+    }
+
+    @Override
+    public FeedResponse profileFeedPage(UUID authorId, int page, int limit, String sort, boolean includeDrafts, User viewer) {
+        return feedService.profileFeedPage(authorId, page, limit, sort, includeDrafts, viewer);
     }
 
     @Override
@@ -262,6 +324,13 @@ public class ContentServiceImpl implements ContentService {
         long drafts = contentRepository.countDraftsByAuthor(authorId);
         if (stats == null) return new ContentProfileStatsResponse(0, drafts, 0, 0, 0);
         return new ContentProfileStatsResponse(stats.writings(), drafts, stats.up(), stats.comments(), stats.views());
+    }
+
+    @Override
+    public ContentProfileStatsResponse getPublicProfileStats(UUID authorId) {
+        ContentProfileStatsResponse stats = contentRepository.summarizePublishedProfile(authorId);
+        return stats == null ? new ContentProfileStatsResponse(0, 0, 0, 0, 0)
+                : new ContentProfileStatsResponse(stats.writings(), 0, stats.up(), stats.comments(), stats.views());
     }
 
     @Override
@@ -326,7 +395,7 @@ public class ContentServiceImpl implements ContentService {
         refreshAuthorSnapshot(existingContent, actor);
         articlePolicy.applyPublishedFields(existingContent, contentDetails);
         existingContent.setStatus(STATUS_PUBLISHED);
-        existingContent.setUpdatedAt(LocalDateTime.now());
+        existingContent.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
         Content saved = contentRepository.save(existingContent);
         notifyNewContentMentionsSafely(saved, actor, previousBody);
         invalidateContentCaches();
@@ -393,8 +462,8 @@ public class ContentServiceImpl implements ContentService {
                     downDelta++;
                 }
                 current.setVote(requestedVote);
-                current.setCreatedAt(LocalDateTime.now());
-                current.setUpdatedAt(LocalDateTime.now());
+                current.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
+                current.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
                 voteRepository.save(current);
             }
         } else if (requestedVote != VoteDirection.NONE) {
@@ -403,8 +472,8 @@ public class ContentServiceImpl implements ContentService {
             newVote.setContentId(id);
             newVote.setUserId(voter.getUserID());
             newVote.setVote(requestedVote);
-            newVote.setCreatedAt(LocalDateTime.now());
-            newVote.setUpdatedAt(LocalDateTime.now());
+            newVote.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
+            newVote.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
             voteRepository.save(newVote);
             if (requestedVote == VoteDirection.UP) {
                 upDelta++;

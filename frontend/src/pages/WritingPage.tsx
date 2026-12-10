@@ -1,8 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { DragEvent } from 'react';
 import axios from 'axios';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, FileText, ImagePlus, LoaderCircle, Pencil, RotateCcw, Send, Upload, X } from 'lucide-react';
+import { ImagePlus, LoaderCircle, Send, X } from 'lucide-react';
 import api, { cachedGet, invalidateApiCache } from '../lib/api';
 import { DEFAULT_CATEGORIES, getCategoryLabel, isThreadCategory } from '../utils/categoryColors';
 import { linkifyMentions, stripHtml } from '../utils/sanitize';
@@ -375,26 +375,29 @@ export default function WritingPage({ user }: { user: CurrentUser | null }) {
         }
     };
 
-    const submit = activeTab === 'manual' ? handlePublishManual : handleUploadFile;
-    const actionDisabled = submitting || compressingImages;
-    const resetDraft = () => {
-                        setTitle('');
-        setContent('');
-        setFile(null);
-        setImages([]);
-        setSelectedKategori('General');
-        setActiveTab('manual');
-        setStudioMode('edit');
-        setDraftNotice('Draft cleared');
-        setEmergencyDraftPending(false);
-        localStorage.removeItem(draftKey);
-        lastServerImageSignature.current = '';
-        if (draftId) {
-            void deleteServerDraft(draftId);
-            setDraftId(undefined);
+    const handleDocxDrop = (event: DragEvent<HTMLDivElement>) => {
+        event.preventDefault();
+        const dropped = Array.from(event.dataTransfer.files).find((candidate) => candidate.name.toLowerCase().endsWith('.docx'));
+        if (!dropped) {
+            feedback.toast('Kotak ini menerima file DOCX.', 'info');
+            return;
         }
+        setFile(dropped);
+        setActiveTab('upload');
     };
 
+    const selectDocx = (selected?: File) => {
+        if (!selected) return;
+        if (!selected.name.toLowerCase().endsWith('.docx')) {
+            feedback.toast('Pilih file DOCX.', 'error');
+            return;
+        }
+        setFile(selected);
+        setActiveTab('upload');
+    };
+
+    const submit = activeTab === 'manual' ? handlePublishManual : handleUploadFile;
+    const actionDisabled = submitting || compressingImages;
     const handleImageSelection = async (files: FileList | null) => {
         if (!files?.length) {
             return;
@@ -463,32 +466,19 @@ export default function WritingPage({ user }: { user: CurrentUser | null }) {
                     <div className="flex flex-wrap gap-2">
                         <button
                             type="button"
-                            onClick={resetDraft}
-                            className="flex h-9 items-center justify-center gap-2 border border-[#333] px-3 font-mono text-[10px] font-black uppercase text-[#777] transition-all hover:border-white hover:text-white"
-                        >
-                            <RotateCcw size={14} />
-                            Clear
-                        </button>
-                        <button
-                            type="button"
                             onClick={submit}
                             disabled={actionDisabled}
-                            className="flex h-9 items-center justify-center gap-2 bg-[#ff1744] px-4 text-xs font-black uppercase text-white shadow-[3px_3px_0px_#444] transition-all hover:bg-white hover:text-[#ff1744] disabled:cursor-wait disabled:opacity-60 sm:px-5"
+                            className="flex h-10 items-center justify-center gap-2 rounded-full bg-[#ff1744] px-5 text-sm font-semibold text-white transition-all hover:bg-white hover:text-[#ff1744] disabled:cursor-wait disabled:opacity-60"
                         >
-                            {activeTab === 'manual' ? <Send size={16} /> : <Upload size={16} />}
-                            {actionDisabled ? 'PROCESSING' : activeTab === 'manual' ? 'UPLOAD DATA' : 'DECRYPT FILE'}
+                            <Send size={16} />
+                            {actionDisabled ? 'Menyimpan…' : activeTab === 'manual' ? 'Terbitkan' : 'Impor DOCX'}
                         </button>
                     </div>
                 </div>
 
                 <div className="mb-5 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
                     <div className="flex flex-wrap gap-2">
-                        <ModeButton active={activeTab === 'manual'} onClick={() => setActiveTab('manual')} icon={<FileText size={15} />} label="MANUAL INPUT" />
-                        <ModeButton active={activeTab === 'upload'} onClick={() => setActiveTab('upload')} icon={<Upload size={15} />} label="DOCX FILE UPLOAD" />
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                        <ModeButton active={studioMode === 'edit'} onClick={() => setStudioMode('edit')} icon={<Pencil size={15} />} label="EDIT" />
-                        <ModeButton active={studioMode === 'preview'} onClick={() => setStudioMode('preview')} icon={<Eye size={15} />} label="PREVIEW" />
+                        <button type="button" onClick={() => setStudioMode((mode) => mode === 'edit' ? 'preview' : 'edit')} className="rounded-full border border-[#333] px-3 py-2 text-xs text-[#999] hover:border-[#ff1744] hover:text-white">{studioMode === 'edit' ? 'Pratinjau' : 'Kembali mengedit'}</button>
                     </div>
                 </div>
 
@@ -508,7 +498,7 @@ export default function WritingPage({ user }: { user: CurrentUser | null }) {
                         maxLength={180}
                     />}
 
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4">
                         <select
                             id="writing-category"
                             name="writingCategory"
@@ -521,10 +511,16 @@ export default function WritingPage({ user }: { user: CurrentUser | null }) {
                                 <option key={category} value={category}>{getCategoryLabel(category)}</option>
                             ))}
                         </select>
-                        <div className="flex items-center gap-2 border border-[#333] bg-[#1a1a1a] p-3 text-[10px]">
-                            <span className="text-[#666]">Author UUID:</span>
-                            <span className="font-bold text-sky-500">{user.userID?.substring(0, 8)}...</span>
-                        </div>
+                    </div>
+
+                    <div
+                        onDragOver={(event) => event.preventDefault()}
+                        onDrop={handleDocxDrop}
+                        onClick={() => document.getElementById('fileInput')?.click()}
+                        className="cursor-pointer rounded-xl border border-dashed border-[#3a3a3a] bg-[#101010] px-4 py-3 text-center transition hover:border-[#ff1744]"
+                    >
+                        <input name="docxFile" aria-label="Pilih DOCX" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" id="fileInput" className="hidden" onChange={(event) => { selectDocx(event.target.files?.[0]); event.currentTarget.value = ''; }} />
+                        <p className="m-0 text-xs text-[#888]">{file ? <><span className="text-white">{file.name}</span><button type="button" onClick={(event) => { event.stopPropagation(); setFile(null); setActiveTab('manual'); }} className="ml-3 text-[#ff1744] hover:underline">Hapus</button></> : 'Opsional: seret file DOCX ke sini'}</p>
                     </div>
 
                     {studioMode === 'preview' ? (
@@ -541,24 +537,7 @@ export default function WritingPage({ user }: { user: CurrentUser | null }) {
                                 Tag pengguna dengan mengetik <span className="font-bold text-[#ff1744]">@username</span>; mereka akan menerima notifikasi saat tulisan diterbitkan.
                             </p>
                         </div>
-                    ) : (
-                        <div className="mx-auto w-full max-w-[1080px] border-2 border-dashed border-[#333] bg-[#0d0d0d] p-12 text-center transition-all hover:border-[#ff1744]">
-                            <input
-                                name="docxFile"
-                                aria-label="Upload DOCX file"
-                                type="file"
-                                accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                                id="fileInput"
-                                className="hidden"
-                                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-                            />
-                            <label htmlFor="fileInput" className="cursor-pointer">
-                                <p className="text-sm text-[#666] transition-colors hover:text-white">
-                                    {file ? `File Selected: ${file.name}` : 'DRAG AND DROP OR CLICK TO SELECT .DOCX FILE'}
-                                </p>
-                            </label>
-                        </div>
-                    )}
+                    ) : null}
 
                     <ImageAttachmentPanel
                         images={images}
@@ -866,21 +845,6 @@ function ImageAttachmentPanel({
                 </div>
             )}
         </section>
-    );
-}
-
-function ModeButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: ReactNode; label: string }) {
-    return (
-        <button
-            type="button"
-            onClick={onClick}
-            className={`flex h-9 w-full items-center justify-center gap-2 whitespace-nowrap border px-3 text-[11px] font-bold uppercase transition-all sm:w-auto sm:min-w-[140px] ${
-                active ? 'border-[#ff1744] bg-[#ff1744] text-white' : 'border-[#333] text-[#666] hover:border-[#ff1744]/60 hover:text-white'
-            }`}
-        >
-            {icon}
-            {label}
-        </button>
     );
 }
 

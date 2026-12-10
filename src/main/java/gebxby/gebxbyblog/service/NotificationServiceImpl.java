@@ -28,8 +28,6 @@ import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 @Service
 public class NotificationServiceImpl implements NotificationService {
@@ -37,7 +35,6 @@ public class NotificationServiceImpl implements NotificationService {
     private static final int MAX_MESSAGE_LENGTH = 1_000;
     private static final int MAX_LIMIT = 50;
     private static final int MAX_MENTIONS_PER_ITEM = 10;
-    private static final Pattern MENTION_PATTERN = Pattern.compile("(?<![A-Za-z0-9._])@([A-Za-z0-9._]{3,24})");
 
     private final NotificationRepository notificationRepository;
     private final FollowRepository followRepository;
@@ -248,9 +245,11 @@ public class NotificationServiceImpl implements NotificationService {
     private Set<String> extractMentions(String body) {
         Set<String> usernames = new LinkedHashSet<>();
         if (!StringUtils.hasText(body)) return usernames;
-        Matcher matcher = MENTION_PATTERN.matcher(Jsoup.parse(body).text());
-        while (matcher.find() && usernames.size() < MAX_MENTIONS_PER_ITEM) {
-            usernames.add(matcher.group(1).toLowerCase(java.util.Locale.ROOT));
+        for (ContentTextTokenizer.Token token : ContentTextTokenizer.tokenize(Jsoup.parse(body).text())) {
+            if (token.kind() == ContentTextTokenizer.Kind.MENTION && usernames.size() < MAX_MENTIONS_PER_ITEM) {
+                String username = token.value().replaceAll("[.,!?;:)]+$", "").substring(1);
+                usernames.add(username.toLowerCase(java.util.Locale.ROOT));
+            }
         }
         return usernames;
     }

@@ -6,6 +6,7 @@ import gebxby.gebxbyblog.dto.CommentPageResponse;
 import gebxby.gebxbyblog.dto.CommentResponse;
 import gebxby.gebxbyblog.dto.ContentImageRequest;
 import gebxby.gebxbyblog.dto.ContentRequest;
+import gebxby.gebxbyblog.dto.ContentRepostRequest;
 import gebxby.gebxbyblog.dto.ContentResponse;
 import gebxby.gebxbyblog.dto.ContentStatsResponse;
 import gebxby.gebxbyblog.dto.ContentProfileStatsResponse;
@@ -147,8 +148,9 @@ public class ContentController {
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "limit", defaultValue = "3") int limit,
             @RequestParam(value = "sort", defaultValue = "newest") String sort,
+            @RequestParam(value = "includeDrafts", defaultValue = "false") boolean includeDrafts,
             @AuthenticationPrincipal OAuth2User principal) {
-        return ResponseEntity.ok(contentService.profileFeedPage(userId, page, limit, sort, optionalUser(principal)));
+        return ResponseEntity.ok(contentService.profileFeedPage(userId, page, limit, sort, includeDrafts, optionalUser(principal)));
     }
 
     @GetMapping("/my/profile-stats")
@@ -158,11 +160,25 @@ public class ContentController {
         return ResponseEntity.ok(contentService.getProfileStats(currentUser.getUserID()));
     }
 
+    @GetMapping("/by-user/{userId}/profile-stats")
+    public ResponseEntity<ContentProfileStatsResponse> getPublicProfileStats(@PathVariable UUID userId) {
+        return ResponseEntity.ok(contentService.getPublicProfileStats(userId));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ContentResponse> getContentById(
             @PathVariable UUID id,
             @AuthenticationPrincipal OAuth2User principal) {
         return ResponseEntity.ok(contentService.findContentById(id, optionalUser(principal), false));
+    }
+
+    @PostMapping("/{id}/repost")
+    public ResponseEntity<ContentResponse> repostContent(
+            @PathVariable UUID id,
+            @RequestBody ContentRepostRequest request,
+            @AuthenticationPrincipal OAuth2User principal) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(contentService.repost(id, request, userService.getCurrentUser(principal)));
     }
 
     @PostMapping("/{id}/view")

@@ -4,11 +4,13 @@ import { BadgeCheck, Ban, Eye, Flag, ShieldAlert, Trash2, UserMinus, UserPlus, X
 import api, { cachedGet, invalidateApiCache, isRequestCanceled } from '../lib/api';
 import logo from '../assets/S.T.A.R.S._logo.webp';
 import type { BadgeCode, ContentItem, CurrentUser, FeedPayload, PublicUser, UserRelationsPreviewPayload } from '../types/forum';
-import BadgeStrip from '../components/BadgeStrip';
 import ContentCard from '../components/ContentCard';
 import { useFeedback } from '../components/feedback';
 import ProfileCardRenderer from '../components/ProfileCardRenderer';
 import { LazyRenderList } from '../components/LazyRender';
+import ProfileOverviewHeader from '../components/ProfileOverviewHeader';
+
+type PublicProfileStats = { writings: number; drafts: number; up: number; comments: number; views: number };
 
 const assignableBadges: BadgeCode[] = ['MODERATOR', 'WRITERS', 'MEDIA_TEC', 'CRIMINAL', 'SPEED', 'SMILE', 'REQUIEM'];
 
@@ -21,12 +23,10 @@ export default function OtherProfilePage({ user }: { user: CurrentUser | null })
     const [contentsPage, setContentsPage] = useState(0);
     const [contentsHasMore, setContentsHasMore] = useState(false);
     const [contentsLoading, setContentsLoading] = useState(false);
-    const [relationsLoading, setRelationsLoading] = useState(false);
     const [viewedUser, setViewedUser] = useState<PublicUser | null>(null);
-    const [followers, setFollowers] = useState<PublicUser[]>([]);
-    const [following, setFollowing] = useState<PublicUser[]>([]);
     const [followerCount, setFollowerCount] = useState(0);
     const [followingCount, setFollowingCount] = useState(0);
+    const [profileStats, setProfileStats] = useState<PublicProfileStats>({ writings: 0, drafts: 0, up: 0, comments: 0, views: 0 });
     const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
     const [dialog, setDialog] = useState<ProfileActionDialog | null>(null);
     const [reportMessage, setReportMessage] = useState('');
@@ -44,24 +44,22 @@ export default function OtherProfilePage({ user }: { user: CurrentUser | null })
             force,
         });
         setViewedUser(profileRes);
-        setRelationsLoading(true);
         try {
-            const relations = await cachedGet<UserRelationsPreviewPayload>(`/api/user/${targetUserId}/relations-preview`, { signal }, {
-                ttlMs: 60_000,
-                scope: user?.userID ?? 'guest',
-                force,
-            });
-            setFollowers(Array.isArray(relations.followers) ? relations.followers : []);
-            setFollowing(Array.isArray(relations.following) ? relations.following : []);
+            const [relations, summary] = await Promise.all([
+                cachedGet<UserRelationsPreviewPayload>(`/api/user/${targetUserId}/relations-preview`, { signal }, {
+                    ttlMs: 60_000, scope: user?.userID ?? 'guest', force,
+                }),
+                cachedGet<PublicProfileStats>(`/content/by-user/${targetUserId}/profile-stats`, { signal }, {
+                    ttlMs: 60_000, scope: user?.userID ?? 'guest', force,
+                }),
+            ]);
             setFollowerCount(relations.followerCount ?? relations.followers?.length ?? 0);
             setFollowingCount(relations.followingCount ?? relations.following?.length ?? 0);
+            setProfileStats(summary);
         } catch {
-            setFollowers([]);
-            setFollowing([]);
             setFollowerCount(0);
             setFollowingCount(0);
-        } finally {
-            setRelationsLoading(false);
+            setProfileStats({ writings: 0, drafts: 0, up: 0, comments: 0, views: 0 });
         }
     }, [user?.userID]);
 
@@ -70,7 +68,7 @@ export default function OtherProfilePage({ user }: { user: CurrentUser | null })
         try {
             const response = await cachedGet<FeedPayload>(`/content/by-user/${targetUserId}/page`, {
                 signal,
-                params: { page, limit: 3 },
+                params: { page, limit: 3, includeDrafts: false },
             }, {
                 ttlMs: 30_000,
                 scope: user?.userID ?? 'guest',
@@ -91,8 +89,6 @@ export default function OtherProfilePage({ user }: { user: CurrentUser | null })
         const controller = new AbortController();
         setViewedUser(null);
         setContents([]);
-        setFollowers([]);
-        setFollowing([]);
         setFollowerCount(0);
         setFollowingCount(0);
         setContentsPage(0);
@@ -270,127 +266,57 @@ export default function OtherProfilePage({ user }: { user: CurrentUser | null })
     };
 
     return (
-        <div className="min-h-screen bg-[#111] p-6 font-mono text-[#eee] lg:p-10">
-            <div className="mx-auto max-w-[1600px]">
-                <div className="mb-10 flex items-center justify-between border-b border-[#2a2a2a] pb-4">
-                    <button type="button" onClick={() => navigate('/')} className="group flex items-center gap-2 text-[#888] transition-all hover:text-[#ff1744]">
-                        <span className="text-xs font-bold uppercase tracking-widest">{'<'} Back to Command Center</span>
-                    </button>
-                    <div className="text-[10px] uppercase tracking-normal text-[#444]">
-                        Mode: <span className={isMyOwnProfile ? 'text-green-500' : 'text-yellow-500'}>
-                            {isMyOwnProfile ? 'Profil sendiri' : 'Profil pengunjung'}
-                        </span>
+        <main className="min-h-screen bg-black font-sans text-white">
+            <div className="mx-auto max-w-[1450px] border-x border-[#222]">
+                {displayUser ? (
+                    <div onContextMenu={(event) => {
+                        if (!canModerate) return;
+                        event.preventDefault();
+                        setActionNotice(null);
+                        setContextMenu({ x: event.clientX, y: event.clientY });
+                    }} title={canModerate ? 'Klik kanan untuk tindakan moderator/admin' : undefined}>
+                        <ProfileOverviewHeader
+                            profile={displayUser}
+                            identityCard={showCustomProfileCard
+                                ? <ProfileCardRenderer user={displayUser as PublicUser} card={activeProfileCard} />
+                                : <DefaultPublicProfileCard displayUser={displayUser} defaultAvatar={defaultAvatar} />}
+                            badges={displayUser.badges}
+                            action={isSelfTarget ? (
+                                <button type="button" onClick={() => navigate('/profile')} className="rounded-xl bg-[#ff1744] px-4 py-2.5 text-sm font-semibold text-white hover:bg-white hover:text-[#ff1744]">Edit Profil</button>
+                            ) : user ? (
+                                <button type="button" onClick={() => void toggleFollow()} disabled={actionBusy} className={`inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition disabled:opacity-50 ${isFollowing ? 'border-[#333] text-[#aaa] hover:border-[#ff1744] hover:text-white' : 'border-[#ff1744] text-[#ff1744] hover:bg-[#ff1744] hover:text-white'}`}>
+                                    {isFollowing ? <UserMinus size={15} /> : <UserPlus size={15} />}{isFollowing ? 'Mengikuti' : 'Ikuti'}
+                                </button>
+                            ) : undefined}
+                            metrics={[
+                                { label: 'Following', value: followingCount },
+                                { label: 'Followers', value: followerCount },
+                                { label: 'Writings', value: profileStats.writings },
+                                { label: 'Views', value: profileStats.views },
+                                { label: 'Badges', value: displayUser.badges?.length ?? 0 },
+                            ]}
+                        />
                     </div>
-                </div>
+                ) : <div className="m-6 h-64 animate-pulse rounded-2xl bg-[#151515]" aria-label="Memuat profil" />}
 
-                <div className="flex flex-col items-start gap-10 lg:flex-row">
-                    <div className="w-full flex-shrink-0 lg:sticky lg:top-28 lg:w-[380px]">
-                        <div
-                            className="w-full"
-                            onContextMenu={(event) => {
-                                if (!canModerate || !displayUser) return;
-                                event.preventDefault();
-                                setActionNotice(null);
-                                setContextMenu({ x: event.clientX, y: event.clientY });
-                            }}
-                            title={canModerate ? 'Klik kanan untuk action moderator/admin' : undefined}
-                        >
-                            {!displayUser ? (
-                                <div className="h-[280px] w-full animate-pulse rounded-xl border border-[#2a2a2a] bg-[#171717]" aria-label="Loading profile card" />
-                            ) : showCustomProfileCard ? (
-                                <ProfileCardRenderer user={displayUser as PublicUser} card={activeProfileCard} />
-                            ) : (
-                                <DefaultPublicProfileCard displayUser={displayUser} defaultAvatar={defaultAvatar} />
-                            )}
-                        </div>
-                        <div className="mt-3">
-                            <BadgeStrip badges={displayUser?.badges} />
-                        </div>
+                {actionNotice && (
+                    <div className={`mx-5 mt-4 border p-3 text-xs font-semibold ${actionNotice.type === 'success' ? 'border-[#166534] bg-[#071407] text-[#4ade80]' : 'border-[#7f1d1d] bg-[#1a0707] text-[#ff5555]'}`}>{actionNotice.message}</div>
+                )}
+                {displayUser?.suspensionMarked && <div className="mx-5 mt-4 flex items-center gap-2 border border-[#7f1d1d] bg-[#1a0707] p-3 text-xs text-[#ff5555]"><ShieldAlert size={15} />Akun ini sedang dibatasi.</div>}
 
-                        {user && displayUser && !isSelfTarget && (
-                            <button
-                                type="button"
-                                onClick={() => void toggleFollow()}
-                                disabled={actionBusy}
-                                className={`mt-4 flex h-10 items-center gap-2 border px-4 font-mono text-[10px] font-black uppercase tracking-widest transition-all disabled:cursor-wait disabled:opacity-50 ${
-                                    isFollowing
-                                        ? 'border-[#333] text-[#777] hover:border-[#ff1744] hover:text-[#ff1744]'
-                                        : 'border-[#ff1744] text-[#ff1744] hover:bg-[#ff1744] hover:text-white'
-                                }`}
-                            >
-                                {isFollowing ? <UserMinus size={14} /> : <UserPlus size={14} />}
-                                {isFollowing ? 'Unfollow' : 'Follow'}
+                <section className="mx-auto max-w-[1050px] px-3 py-6 sm:px-6">
+                    <div className="mb-4 border-b border-[#222] pb-3"><h2 className="m-0 text-lg font-bold">Tulisan</h2></div>
+                    <div className="grid gap-2">
+                        {contentsLoading && contents.length === 0 && <div className="h-48 animate-pulse rounded-2xl bg-[#151515]" aria-label="Memuat tulisan" />}
+                        <LazyRenderList items={contents} getKey={(item) => item.idContent} estimateSize={170} className="grid gap-2" renderItem={(item) => <ContentCard art={item} user={user} />} />
+                        {contents.length === 0 && !contentsLoading && <p className="border-b border-[#222] py-14 text-center text-sm text-[#777]">Belum ada tulisan yang diterbitkan.</p>}
+                        {contentsHasMore && (
+                            <button type="button" onClick={() => userId && void fetchProfileContents(userId, contentsPage + 1)} disabled={contentsLoading} className="mx-auto mt-5 rounded-full border border-[#333] px-6 py-3 text-sm text-[#aaa] hover:border-[#ff1744] hover:text-white disabled:opacity-50">
+                                {contentsLoading ? 'Memuat…' : 'Muat 3 tulisan lagi'}
                             </button>
                         )}
-
-                        {displayUser && (
-                            <div className="mt-5 grid gap-3 border border-[#2a2a2a] bg-[#151515] p-4">
-                                <ProfileRelationPreview
-                                    title="Followers"
-                                    users={followers}
-                                    count={followerCount}
-                                    loading={relationsLoading}
-                                    onOpen={(target) => navigate(`/profile/${target.userID}`)}
-                                />
-                                <ProfileRelationPreview
-                                    title="Following"
-                                    users={following}
-                                    count={followingCount}
-                                    loading={relationsLoading}
-                                    onOpen={(target) => navigate(`/profile/${target.userID}`)}
-                                />
-                            </div>
-                        )}
-
-                        {actionNotice && (
-                            <div className={`mt-4 border p-3 font-mono text-[10px] font-black uppercase tracking-widest ${
-                                actionNotice.type === 'success'
-                                    ? 'border-[#166534] bg-[#071407] text-[#4ade80]'
-                                    : 'border-[#7f1d1d] bg-[#1a0707] text-[#ff5555]'
-                            }`}>
-                                {actionNotice.message}
-                            </div>
-                        )}
-
-                        {displayUser?.suspensionMarked && (
-                            <div className="mt-4 border border-[#ff1744] bg-[#1a0b0b] p-4">
-                                <div className="mb-2 flex items-center gap-2 text-[#ff1744]">
-                                    <ShieldAlert size={16} />
-                                    <span className="font-mono text-[10px] font-black uppercase tracking-widest">Suspension Mark Placeholder</span>
-                                </div>
-                                <div className="h-24 border border-dashed border-[#ff1744]/40 bg-[#100]" />
-                            </div>
-                        )}
                     </div>
-
-                    <div className="w-full flex-1">
-                        <div className="mb-10 border-b border-[#2a2a2a] pb-6">
-                            <h2 className="text-2xl font-black uppercase tracking-widest">{isMyOwnProfile ? 'Personal Archives' : 'Remote Sector Data'}</h2>
-                            <p className="font-mono text-xs text-[#888]">Loaded {contents.length} entries for subject: {userId?.substring(0, 8)}...</p>
-                        </div>
-
-                        <div className="grid gap-6">
-                            {contentsLoading && contents.length === 0 && <div className="h-48 animate-pulse rounded-xl border border-[#2a2a2a] bg-[#171717]" aria-label="Loading writings" />}
-                            <LazyRenderList
-                                items={contents}
-                                getKey={(item) => item.idContent}
-                                estimateSize={170}
-                                className="grid gap-6"
-                                renderItem={(item) => <ContentCard art={item} user={user} />}
-                            />
-                            {contentsHasMore && (
-                                <button
-                                    type="button"
-                                    onClick={() => userId && void fetchProfileContents(userId, contentsPage + 1)}
-                                    disabled={contentsLoading}
-                                    className="mx-auto mt-2 min-h-11 border border-[#333] px-6 font-mono text-[10px] font-black uppercase tracking-widest text-[#888] transition-colors hover:border-[#ff1744] hover:text-white disabled:opacity-50"
-                                >
-                                    {contentsLoading ? 'Loading...' : 'Load 3 more writings'}
-                                </button>
-                            )}
-                        </div>
-                    </div>
-                </div>
+                </section>
             </div>
 
             {contextMenu && displayUser && (
@@ -586,7 +512,7 @@ export default function OtherProfilePage({ user }: { user: CurrentUser | null })
                     </div>
                 </div>
             )}
-        </div>
+        </main>
     );
 }
 
@@ -641,64 +567,6 @@ function ProfileField({ label, value }: { label: string; value: string }) {
         <div className="relative border-b border-[#1a3a63] pb-0.5">
             <span className="block truncate text-sm font-black uppercase">{value}</span>
             <span className="absolute -bottom-3 right-0 text-[6px] font-bold uppercase opacity-60">{label}</span>
-        </div>
-    );
-}
-
-function ProfileRelationPreview({
-    title,
-    users,
-    count,
-    loading = false,
-    onOpen,
-}: {
-    title: string;
-    users: PublicUser[];
-    count: number;
-    loading?: boolean;
-    onOpen: (user: PublicUser) => void;
-}) {
-    return (
-        <div>
-            <div className="mb-2 flex items-center justify-between gap-3">
-                <p className="m-0 font-mono text-[10px] font-black uppercase tracking-widest text-[#777]">{title}</p>
-                <span className="font-mono text-[10px] font-black text-[#ff1744]">{loading ? '...' : count}</span>
-            </div>
-            {loading ? (
-                <div className="flex gap-2" aria-label={`Loading ${title.toLowerCase()}`}>
-                    <span className="h-8 w-8 animate-pulse rounded-full bg-[#242424]" />
-                    <span className="h-8 w-8 animate-pulse rounded-full bg-[#242424]" />
-                </div>
-            ) : users.length === 0 ? (
-                <p className="m-0 font-mono text-[9px] uppercase tracking-[0.25em] text-[#444]">[ empty ]</p>
-            ) : (
-                <div className="flex flex-wrap gap-2">
-                    {users.slice(0, 8).map((target) => {
-                        const avatar = `https://ui-avatars.com/api/?background=1a3a63&color=fff&name=${encodeURIComponent(target.name || 'User')}`;
-                        return (
-                            <button
-                                key={target.userID}
-                                type="button"
-                                onClick={() => onOpen(target)}
-                                title={target.username ? `@${target.username}` : target.name}
-                                className="h-8 w-8 overflow-hidden border border-[#333] bg-[#111] hover:border-[#ff1744]"
-                            >
-                                <img
-                                    src={target.picture || avatar}
-                                    alt=""
-                                    width={32}
-                                    height={32}
-                                    loading="lazy"
-                                    decoding="async"
-                                    className="h-full w-full object-cover"
-                                    referrerPolicy="no-referrer"
-                                    onError={(event) => { event.currentTarget.src = avatar; }}
-                                />
-                            </button>
-                        );
-                    })}
-                </div>
-            )}
         </div>
     );
 }

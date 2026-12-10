@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowBigDown, ArrowBigUp, Bookmark, BookmarkCheck, Eye, MessageSquare, Share2 } from 'lucide-react';
+import { ArrowBigDown, ArrowBigUp, Bookmark, BookmarkCheck, Eye, MessageSquare, Quote, Repeat2, Share2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import { getCategoryColor } from '../utils/categoryColors';
@@ -27,6 +27,7 @@ export default function ContentCard({ art, user }: ContentCardProps) {
     const feedback = useFeedback();
     const themeColor = getCategoryColor(art.kategori);
     const [shareOpen, setShareOpen] = useState(false);
+    const [repostMenuOpen, setRepostMenuOpen] = useState(false);
     const [stats, setStats] = useState<ContentStats>({
         idContent: art.idContent,
         viewCount: art.viewCount,
@@ -113,6 +114,42 @@ export default function ContentCard({ art, user }: ContentCardProps) {
         }
     };
 
+    const handleRepost = async (type: 'REPOST' | 'QUOTE') => {
+        if (!user) {
+            feedback.toast('Login dulu untuk membagikan tulisan.', 'info');
+            setRepostMenuOpen(false);
+            return;
+        }
+        let text = '';
+        if (type === 'QUOTE') {
+            const answer = await feedback.prompt({
+                title: 'Quote tulisan',
+                message: 'Tambahkan komentar sebelum membagikan tulisan ini.',
+                placeholder: 'Tulis komentar…',
+                confirmLabel: 'Bagikan quote',
+                multiline: true,
+            });
+            if (!answer?.trim()) {
+                setRepostMenuOpen(false);
+                return;
+            }
+            text = answer.trim();
+        }
+        setRepostMenuOpen(false);
+        setActionBusy(true);
+        try {
+            await api.post(`/content/${art.idContent}/repost`, { type, text });
+            invalidateApiCache('/content/feed-page');
+            invalidateApiCache('/content/by-user/');
+            void queryClient.invalidateQueries({ queryKey: ['feed-page'] });
+            feedback.toast(type === 'QUOTE' ? 'Quote berhasil dibagikan.' : 'Tulisan berhasil di-repost.', 'success');
+        } catch {
+            feedback.toast('Tulisan gagal dibagikan. Coba lagi.', 'error');
+        } finally {
+            setActionBusy(false);
+        }
+    };
+
     return (
         <article
             className="archive-card group flex min-h-[240px] cursor-pointer flex-col gap-6 border-b border-[#222] px-4 py-8 pl-7 transition-all duration-300 hover:bg-[#111]/70 md:flex-row"
@@ -121,6 +158,9 @@ export default function ContentCard({ art, user }: ContentCardProps) {
         >
             <span className="archive-card__genre-line" aria-hidden="true" />
             <div className="flex flex-[2] flex-col">
+                {art.repostType && (
+                    <p className="mb-2 flex items-center gap-2 text-xs text-[#888]"><Repeat2 size={14} />{art.repostType === 'QUOTE' ? 'Dikutip oleh' : 'Di-repost oleh'} <span className="font-semibold text-[#bbb]">{art.user?.name || 'Pengguna'}</span></p>
+                )}
                 <div className="mb-3 flex items-center gap-2">
                     <button
                         type="button"
@@ -169,9 +209,19 @@ export default function ContentCard({ art, user }: ContentCardProps) {
                     <MentionText text={art.head || 'Tanpa judul'} />
                 </h2>}
 
-                <p className={`mb-6 max-w-2xl font-sans leading-relaxed text-[#999] ${isThreadCategory(art.kategori) ? 'line-clamp-4 text-base' : 'line-clamp-2 text-sm'}`}>
-                    <MentionText text={preview} />
-                </p>
+                {!(art.repostType === 'REPOST') && <p className={`mb-4 max-w-2xl font-sans leading-relaxed text-[#bbb] ${isThreadCategory(art.kategori) ? 'line-clamp-4 text-base' : 'line-clamp-2 text-sm'}`}><MentionText text={preview} /></p>}
+
+                {art.repostReference && (
+                    <button type="button" onClick={(event) => { event.stopPropagation(); navigate(`/read/${art.repostReference?.idContent}`); }} className="mb-5 block w-full rounded-2xl border border-[#333] bg-[#080808] p-4 text-left hover:border-[#555]">
+                        <div className="mb-2 flex items-center gap-2 text-sm text-[#bbb]">
+                            <span className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-[#222]">{art.repostReference.user?.picture ? <img src={art.repostReference.user.picture} alt="" className="h-full w-full object-cover" /> : 'U'}</span>
+                            <span className="font-semibold">{art.repostReference.user?.name || 'Penulis'}</span>
+                            {art.repostReference.user?.username && <span className="text-[#777]">@{art.repostReference.user.username}</span>}
+                        </div>
+                        {art.repostReference.head && <p className="m-0 mb-1 line-clamp-2 text-sm font-semibold text-white"><MentionText text={art.repostReference.head} /></p>}
+                        <p className="m-0 line-clamp-3 text-sm leading-relaxed text-[#bbb]"><MentionText text={art.repostReference.preview} /></p>
+                    </button>
+                )}
 
                 <div className="mt-auto flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2 text-[#777]">
@@ -185,6 +235,13 @@ export default function ContentCard({ art, user }: ContentCardProps) {
                         <ActionButton label="Komentar" value={stats.commentCount} icon={<MessageSquare size={18} />} onClick={() => navigate(`/read/${art.idContent}#comments`)} />
                     </div>
                     <div className="flex items-center gap-2">
+                        <div className="relative">
+                            <button type="button" onClick={(event) => { event.stopPropagation(); setRepostMenuOpen((open) => !open); }} disabled={actionBusy} className="flex h-10 items-center gap-2 rounded-full border border-[#333] px-3 text-[#777] transition hover:border-emerald-500/70 hover:text-emerald-400 disabled:opacity-50" aria-label="Repost atau quote" title="Repost atau quote"><Repeat2 size={17} /></button>
+                            {repostMenuOpen && <div className="absolute bottom-12 right-0 z-20 w-40 rounded-xl border border-[#333] bg-[#121212] p-1 shadow-xl" onClick={(event) => event.stopPropagation()}>
+                                <button type="button" onClick={() => void handleRepost('REPOST')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-white hover:bg-[#222]"><Repeat2 size={15} /> Repost</button>
+                                <button type="button" onClick={() => void handleRepost('QUOTE')} className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm text-white hover:bg-[#222]"><Quote size={15} /> Quote</button>
+                            </div>}
+                        </div>
                         <button type="button" onClick={(event) => { event.stopPropagation(); void handleBookmark(); }} disabled={actionBusy} className={`flex h-10 items-center gap-2 border px-3 font-mono text-[10px] font-black uppercase transition-colors disabled:opacity-50 ${bookmarked ? 'border-[#ff1744] text-[#ff1744]' : 'border-[#333] text-[#777] hover:border-[#ff1744] hover:text-white'}`} aria-label={bookmarked ? 'Hapus bookmark' : 'Tambahkan bookmark'} title={bookmarked ? 'Tersimpan' : 'Bookmark'}>
                             {bookmarked ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
                         </button>

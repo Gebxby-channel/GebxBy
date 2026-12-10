@@ -14,16 +14,31 @@ export function linkifyMentions(html?: string) {
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
     if (node.parentElement?.closest('a, code, pre, script, style')) continue;
-    if (/@[A-Za-z0-9._]{3,24}/.test(node.data)) textNodes.push(node);
+    if (/@[A-Za-z0-9._]{3,24}|https?:\/\//i.test(node.data)) textNodes.push(node);
   }
-  const mentionPattern = /(^|[^A-Za-z0-9._])@([A-Za-z0-9._]{3,24})(?![A-Za-z0-9._])/g;
   for (const node of textNodes) {
     const text = node.data;
     const fragment = documentValue.createDocumentFragment();
     let lastIndex = 0;
+    const tokenPattern = /https?:\/\/[^\s<>]+|(^|[^A-Za-z0-9._])@([A-Za-z0-9._]{3,24})(?![A-Za-z0-9._])/gi;
     let match: RegExpExecArray | null;
-    mentionPattern.lastIndex = 0;
-    while ((match = mentionPattern.exec(text)) !== null) {
+    while ((match = tokenPattern.exec(text)) !== null) {
+      const isUrl = /^https?:\/\//i.test(match[0]);
+      if (isUrl) {
+        const rawUrl = match[0];
+        const url = rawUrl.replace(/[),.!?;:]+$/, '');
+        if (!url) continue;
+        fragment.append(text.slice(lastIndex, match.index));
+        const link = documentValue.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.className = 'font-semibold text-sky-400 hover:text-sky-300 hover:underline';
+        link.textContent = url;
+        fragment.append(link, rawUrl.slice(url.length));
+        lastIndex = match.index + rawUrl.length;
+        continue;
+      }
       const mentionStart = match.index + match[1].length;
       fragment.append(text.slice(lastIndex, mentionStart));
       const username = match[2];
@@ -32,7 +47,7 @@ export function linkifyMentions(html?: string) {
       link.className = 'font-semibold text-sky-400 hover:text-sky-300 hover:underline';
       link.textContent = `@${username}`;
       fragment.append(link);
-      lastIndex = mentionPattern.lastIndex;
+      lastIndex = tokenPattern.lastIndex;
     }
     if (lastIndex === 0) continue;
     fragment.append(text.slice(lastIndex));

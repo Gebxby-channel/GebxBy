@@ -3,6 +3,7 @@ package gebxby.gebxbyblog.service;
 import gebxby.gebxbyblog.dto.ContentResponse;
 import gebxby.gebxbyblog.dto.ContentSummaryResponse;
 import gebxby.gebxbyblog.dto.ContentStatsResponse;
+import gebxby.gebxbyblog.dto.ContentRepostReferenceResponse;
 import gebxby.gebxbyblog.dto.CurrentUserResponse;
 import gebxby.gebxbyblog.dto.ProfileCardResponse;
 import gebxby.gebxbyblog.dto.PublicUserResponse;
@@ -124,7 +125,9 @@ public class ForumMapper {
                 content.getDownCount(),
                 content.getCommentCount(),
                 userVote == null ? VoteDirection.NONE : userVote,
-                content.getStatus() == null ? "PUBLISHED" : content.getStatus()
+                content.getStatus() == null ? "PUBLISHED" : content.getStatus(),
+                content.getRepostType(),
+                toRepostReference(content)
         );
     }
 
@@ -144,8 +147,18 @@ public class ForumMapper {
                 content.getDownCount(),
                 content.getCommentCount(),
                 userVote == null ? VoteDirection.NONE : userVote,
-                content.getStatus() == null ? "PUBLISHED" : content.getStatus()
+                content.getStatus() == null ? "PUBLISHED" : content.getStatus(),
+                content.getRepostType(),
+                toRepostReference(content)
         );
+    }
+
+    private ContentRepostReferenceResponse toRepostReference(Content content) {
+        var reference = content.getRepostReference();
+        if (reference == null) return null;
+        return new ContentRepostReferenceResponse(reference.getIdContent(), reference.getHead(),
+                reference.getPreview(), categoryLabel(reference.getKategori()), reference.getCreatedAt(),
+                toPublicUserPreview(reference.getUser()));
     }
 
     private String categoryLabel(String category) {

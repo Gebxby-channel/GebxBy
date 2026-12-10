@@ -49,4 +49,6 @@ public class Content {
     private int upCount;
     private int downCount;
     private long commentCount;
+    private String repostType;
+    private ContentRepostReference repostReference;
 }

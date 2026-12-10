@@ -11,6 +11,7 @@ import org.springframework.web.multipart.MultipartFile;
 import gebxby.gebxbyblog.dto.AnalyticsResponse;
 import gebxby.gebxbyblog.dto.ContentImageRequest;
 import gebxby.gebxbyblog.dto.ContentRequest;
+import gebxby.gebxbyblog.dto.ContentRepostRequest;
 import gebxby.gebxbyblog.dto.ContentResponse;
 import gebxby.gebxbyblog.dto.ContentStatsResponse;
 import gebxby.gebxbyblog.dto.ContentProfileStatsResponse;
@@ -21,6 +22,7 @@ import gebxby.gebxbyblog.model.VoteDirection;
 
 public interface ContentService {
     ContentResponse addContent(ContentRequest request, User author);
+    ContentResponse repost(UUID contentId, ContentRepostRequest request, User author);
     ContentResponse saveDraft(UUID draftId, ContentRequest request, User author);
     ContentResponse publishDraft(UUID draftId, ContentRequest request, User author);
     default ContentResponse addContentFromDocx(MultipartFile file, String kategori, String title, User author) throws IOException {
@@ -35,10 +37,17 @@ public interface ContentService {
     FeedResponse feedPage(String mode, String category, int page, int limit, String sort, User viewer);
     FeedResponse profileFeedPage(UUID authorId, int page, int limit, User viewer);
     default FeedResponse profileFeedPage(UUID authorId, int page, int limit, String sort, User viewer) {
+        return profileFeedPage(authorId, page, limit, sort, false, viewer);
+    }
+    default FeedResponse profileFeedPage(UUID authorId, int page, int limit, String sort, boolean includeDrafts, User viewer) {
         return profileFeedPage(authorId, page, limit, viewer);
     }
     default ContentProfileStatsResponse getProfileStats(UUID authorId) {
         return new ContentProfileStatsResponse(0, 0, 0, 0, 0);
+    }
+    default ContentProfileStatsResponse getPublicProfileStats(UUID authorId) {
+        ContentProfileStatsResponse stats = getProfileStats(authorId);
+        return new ContentProfileStatsResponse(stats.writings(), 0, stats.up(), stats.comments(), stats.views());
     }
     List<ContentResponse> findByCategory(String category, User viewer);
     List<ContentResponse> findByAuthor(UUID userId, User viewer);

@@ -7,7 +7,7 @@ export function formatIndonesiaDate(dateString?: string, uppercase = true) {
     month: 'short',
     year: 'numeric',
     timeZone: INDONESIA_TIME_ZONE,
-  }).format(new Date(dateString));
+  }).format(parseApiDate(dateString));
   return uppercase ? formatted.toUpperCase() : formatted;
 }
 
@@ -20,7 +20,7 @@ export function formatIndonesiaDateTime(dateString?: string, uppercase = false) 
     hour: '2-digit',
     minute: '2-digit',
     timeZone: INDONESIA_TIME_ZONE,
-  }).format(new Date(dateString));
+  }).format(parseApiDate(dateString));
   return uppercase ? formatted.toUpperCase() : formatted;
 }
 
@@ -32,5 +32,11 @@ export function formatIndonesiaShortTime(dateString?: string) {
     hour: '2-digit',
     minute: '2-digit',
     timeZone: INDONESIA_TIME_ZONE,
-  }).format(new Date(dateString));
+  }).format(parseApiDate(dateString));
+}
+
+export function parseApiDate(value: string) {
+  // Spring LocalDateTime values have no offset; the backend stores them as UTC.
+  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value);
+  return new Date(hasZone ? value : `${value}Z`);
 }

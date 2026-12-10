@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../lib/api';
 import type { NotificationItem } from '../types/forum';
 import MentionText from '../components/MentionText';
+import { parseApiDate } from '../utils/time';
 
 type NotificationTab = 'all' | 'mentions';
 
@@ -123,7 +124,7 @@ function NotificationTypeIcon({ type }: { type: NotificationItem['type'] }) {
 
 function formatAge(dateString?: string) {
     if (!dateString) return 'Baru saja';
-    const diffMinutes = Math.max(0, Math.floor((Date.now() - new Date(dateString).getTime()) / 60_000));
+    const diffMinutes = Math.max(0, Math.floor((Date.now() - parseApiDate(dateString).getTime()) / 60_000));
     if (diffMinutes < 1) return 'Baru saja';
     if (diffMinutes < 60) return `${diffMinutes} mnt`;
     const hours = Math.floor(diffMinutes / 60);

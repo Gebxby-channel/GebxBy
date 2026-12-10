@@ -21,6 +21,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -135,9 +136,13 @@ public class ContentFeedService {
     }
 
     public FeedResponse profileFeedPage(UUID authorId, int page, int limit, String sort, User viewer) {
+        return profileFeedPage(authorId, page, limit, sort, false, viewer);
+    }
+
+    public FeedResponse profileFeedPage(UUID authorId, int page, int limit, String sort, boolean includeDrafts, User viewer) {
         int pageSize = Math.max(1, Math.min(limit <= 0 ? 3 : limit, 20));
         int pageNumber = Math.max(0, page);
-        boolean canSeeDrafts = viewer != null && (viewer.isAdmin() || authorId.equals(viewer.getUserID()));
+        boolean canSeeDrafts = includeDrafts && viewer != null && (viewer.isAdmin() || authorId.equals(viewer.getUserID()));
         boolean oldestFirst = "oldest".equalsIgnoreCase(sort);
         Pageable pageable = PageRequest.of(pageNumber, pageSize + 1);
         List<Content> contents = canSeeDrafts
@@ -197,7 +202,7 @@ public class ContentFeedService {
     }
 
     private List<Content> trendingFeedPage(int page, int limit) {
-        LocalDateTime recentWindow = LocalDateTime.now().minusDays(14);
+        LocalDateTime recentWindow = LocalDateTime.now(ZoneOffset.UTC).minusDays(14);
         List<Content> recent = contentRepository.findFeedPageByCreatedAtAfterOrderByUpCountDescCreatedAtDesc(
                 recentWindow,
                 PageRequest.of(page, limit)
@@ -347,8 +352,8 @@ public class ContentFeedService {
     }
 
     private double trendingScore(Content content) {
-        LocalDateTime createdAt = content.getCreatedAt() == null ? LocalDateTime.now().minusDays(30) : content.getCreatedAt();
-        long ageHours = Math.max(1, Duration.between(createdAt, LocalDateTime.now()).toHours());
+        LocalDateTime createdAt = content.getCreatedAt() == null ? LocalDateTime.now(ZoneOffset.UTC).minusDays(30) : content.getCreatedAt();
+        long ageHours = Math.max(1, Duration.between(createdAt, LocalDateTime.now(ZoneOffset.UTC)).toHours());
         double freshness = 80.0 / Math.sqrt(ageHours + 12.0);
         return content.getUpCount() * 6.0
                 + content.getCommentCount() * 2.5

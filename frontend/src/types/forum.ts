@@ -134,6 +134,15 @@ export interface ContentItem {
   commentCount: number;
   userVote: VoteDirection;
   status?: 'PUBLISHED' | 'DRAFT' | string;
+  repostType?: 'REPOST' | 'QUOTE' | string;
+  repostReference?: {
+    idContent: string;
+    head: string;
+    preview: string;
+    kategori: string;
+    createdAt?: string;
+    user?: PublicUser;
+  };
 }
 
 export interface FeedPayload {
