@@ -30,8 +30,6 @@ export default function CommentNode({
     const [replyBody, setReplyBody] = useState('');
     const [replyPosting, setReplyPosting] = useState(false);
     const canDelete = Boolean(user && !comment.deleted && (user.role === 'ADMIN' || user.userID === comment.user?.userID));
-    const depthTone = depth === 0 ? '#ff1744' : depth === 1 ? '#8b5cf6' : depth === 2 ? '#38bdf8' : '#555';
-
     const openCommentAuthor = () => {
         const path = profilePathForUser(comment.user?.userID, user?.userID);
         if (path) {
@@ -54,9 +52,8 @@ export default function CommentNode({
     };
 
     return (
-        <div className="relative pl-3 sm:pl-4" style={{ marginLeft: depth > 0 ? Math.min(depth, 4) * 10 : 0 }}>
-            <div className="absolute bottom-0 left-0 top-0 w-px" style={{ backgroundColor: depthTone }} />
-            <div className={`border-b border-l-2 p-4 ${comment.adminHighlighted ? 'border-l-[var(--app-accent)] bg-[var(--app-surface-2)]' : 'border-l-[var(--app-tertiary)] border-b-[var(--app-border)] bg-transparent'}`}>
+        <div className="relative" style={{ marginLeft: depth > 0 ? Math.min(depth, 4) * 10 : 0 }}>
+            <div className={`rounded-md border p-4 ${comment.adminHighlighted ? 'border-[var(--app-accent)] bg-[var(--app-surface-2)]' : 'border-[var(--app-border)] bg-[var(--app-surface)]'}`}>
                 <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
                     <button
                         type="button"
@@ -102,7 +99,7 @@ export default function CommentNode({
                         Admin Highlight
                     </span>
                 )}
-                <p className={`m-0 whitespace-pre-wrap border-t border-[var(--app-border)] pt-3 font-sans text-sm leading-7 ${comment.deleted ? 'text-[var(--app-text-dim)]' : 'text-[var(--app-text-soft)]'}`}>
+                <p className={`m-0 whitespace-pre-wrap pt-1 font-sans text-sm leading-7 ${comment.deleted ? 'text-[var(--app-text-dim)]' : 'text-[var(--app-text-soft)]'}`}>
                     <MentionText text={comment.body} />
                 </p>
                 {!comment.deleted && (
