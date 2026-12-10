@@ -2,33 +2,19 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { DragEvent } from 'react';
 import axios from 'axios';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ImagePlus, LoaderCircle, Send, X } from 'lucide-react';
+import { Send } from 'lucide-react';
 import api, { cachedGet, invalidateApiCache } from '../lib/api';
 import { DEFAULT_CATEGORIES, getCategoryLabel, isThreadCategory } from '../utils/categoryColors';
 import { linkifyMentions, stripHtml } from '../utils/sanitize';
 import type { ContentItem, CurrentUser } from '../types/forum';
 import { useFeedback } from '../components/feedback';
 import { Button as UiButton, Modal } from '../components/ui';
+import { ImageAttachmentPanel } from '../components/writer/ImageAttachments';
+import { compressImageForUpload, createClientId, MAX_IMAGE_ATTACHMENTS, type AttachedImage } from '../components/writer/imageAttachmentUtils';
 
 const RichTextEditor = lazy(() => import('../components/RichTextEditor'));
 
-const MAX_IMAGE_ATTACHMENTS = 6;
-const MAX_SOURCE_IMAGE_BYTES = 10 * 1024 * 1024;
-const TARGET_IMAGE_DATA_URL_LENGTH = 380_000;
-const MAX_IMAGE_DATA_URL_LENGTH = 480_000;
-const SUPPORTED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const DRAFT_SCHEMA_VERSION = 2;
-
-type AttachedImage = {
-    id: string;
-    data: string;
-    thumbnail: string;
-    alt: string;
-    size: number;
-    originalSize: number;
-    width: number;
-    height: number;
-};
 
 type WriterDraft = {
     version: number;
@@ -757,211 +743,6 @@ function EditorSkeleton() {
             </div>
         </section>
     );
-}
-
-function ImageAttachmentPanel({
-    images,
-    notice,
-    compressing,
-    onSelect,
-    onRemove,
-    onAltChange,
-}: {
-    images: AttachedImage[];
-    notice: string | null;
-    compressing: boolean;
-    onSelect: (files: FileList | null) => Promise<void>;
-    onRemove: (id: string) => void;
-    onAltChange: (id: string, alt: string) => void;
-}) {
-    return (
-        <section className="border border-[#333] bg-[#0d0d0d] p-4">
-            <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <div>
-                    <p className="m-0 text-xs font-black uppercase tracking-widest text-white">Image Attachments</p>
-                    <p className="m-0 mt-1 text-[10px] uppercase tracking-widest text-[#666]">
-                        {images.length}/{MAX_IMAGE_ATTACHMENTS} files // auto-compressed before upload
-                    </p>
-                </div>
-                <input
-                    id="imageAttachments"
-                    name="imageAttachments"
-                    aria-label="Attach writing images"
-                    type="file"
-                    className="hidden"
-                    accept="image/png,image/jpeg,image/webp"
-                    multiple
-                    onChange={(event) => {
-                        void onSelect(event.target.files);
-                        event.currentTarget.value = '';
-                    }}
-                />
-                <label
-                    htmlFor="imageAttachments"
-                    className="inline-flex cursor-pointer items-center justify-center gap-2 border border-[#ff1744] px-4 py-2 text-[10px] font-black uppercase text-[#ff1744] transition-all hover:bg-[#ff1744] hover:text-white"
-                >
-                    {compressing ? <LoaderCircle size={14} className="animate-spin" /> : <ImagePlus size={14} />}
-                    {compressing ? 'Compressing' : 'Attach Image'}
-                </label>
-            </div>
-
-            {notice && (
-                <div className="mb-4 border border-[#333] bg-[#111] px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-[#999]">
-                    {notice}
-                </div>
-            )}
-
-            {images.length > 0 && (
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-                    {images.map(image => (
-                        <figure key={image.id} className="relative m-0 border border-[#333] bg-black">
-                            <img src={image.data} alt={image.alt} width={image.width} height={image.height} className="h-32 w-full object-cover" />
-                            <figcaption className="border-t border-[#222] px-2 py-2 text-[9px] uppercase text-[#777]">
-                                <input
-                                    id={`image-caption-${image.id}`}
-                                    name={`imageCaption-${image.id}`}
-                                    aria-label="Image caption"
-                                    value={image.alt}
-                                    onChange={(event) => onAltChange(image.id, event.target.value)}
-                                    className="mb-2 w-full border border-[#222] bg-[#0b0b0b] px-2 py-1 font-mono text-[9px] uppercase text-white outline-none focus:border-[#ff1744]"
-                                    placeholder="Image caption"
-                                    maxLength={120}
-                                />
-                                <div className="flex items-center justify-between gap-2">
-                                    <span>{image.width}x{image.height}</span>
-                                    <span>{formatBytes(image.size)}</span>
-                                </div>
-                            </figcaption>
-                            <button
-                                type="button"
-                                onClick={() => onRemove(image.id)}
-                                className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center border border-[#ff1744] bg-[#111] text-[#ff1744] transition-all hover:bg-[#ff1744] hover:text-white"
-                                title="Remove image"
-                            >
-                                <X size={14} />
-                            </button>
-                        </figure>
-                    ))}
-                </div>
-            )}
-        </section>
-    );
-}
-
-async function compressImageForUpload(file: File): Promise<AttachedImage> {
-    if (!SUPPORTED_IMAGE_TYPES.has(file.type)) {
-        throw new Error('Format gambar harus PNG, JPG, atau WebP.');
-    }
-    if (file.size > MAX_SOURCE_IMAGE_BYTES) {
-        throw new Error(`Gambar ${file.name} terlalu besar. Maksimal sumber ${formatBytes(MAX_SOURCE_IMAGE_BYTES)}.`);
-    }
-
-    const sourceUrl = URL.createObjectURL(file);
-    try {
-        const sourceImage = await loadImage(sourceUrl);
-        const attempts = [
-            { maxDimension: 1280, quality: 0.82 },
-            { maxDimension: 1120, quality: 0.76 },
-            { maxDimension: 980, quality: 0.7 },
-            { maxDimension: 840, quality: 0.66 },
-            { maxDimension: 720, quality: 0.62 },
-        ];
-        const thumbnailBlob = await canvasToBlob(renderImageToCanvas(sourceImage, 360), 'image/webp', 0.68);
-        const thumbnail = await blobToDataUrl(thumbnailBlob);
-        let fallback: AttachedImage | null = null;
-
-        for (const attempt of attempts) {
-            const canvas = renderImageToCanvas(sourceImage, attempt.maxDimension);
-            const blob = await canvasToBlob(canvas, 'image/webp', attempt.quality);
-            const data = await blobToDataUrl(blob);
-            const compressed: AttachedImage = {
-                id: createClientId(),
-                data,
-                thumbnail,
-                alt: cleanImageName(file.name),
-                size: blob.size,
-                originalSize: file.size,
-                width: canvas.width,
-                height: canvas.height,
-            };
-
-            if (data.length <= TARGET_IMAGE_DATA_URL_LENGTH) {
-                return compressed;
-            }
-            fallback = compressed;
-        }
-
-        if (fallback && fallback.data.length <= MAX_IMAGE_DATA_URL_LENGTH) {
-            return fallback;
-        }
-        throw new Error(`Gambar ${file.name} masih terlalu besar setelah kompresi.`);
-    } finally {
-        URL.revokeObjectURL(sourceUrl);
-    }
-}
-
-function loadImage(sourceUrl: string) {
-    return new Promise<HTMLImageElement>((resolve, reject) => {
-        const image = new Image();
-        image.onload = () => resolve(image);
-        image.onerror = () => reject(new Error('Gambar gagal dibaca.'));
-        image.src = sourceUrl;
-    });
-}
-
-function renderImageToCanvas(image: HTMLImageElement, maxDimension: number) {
-    const width = image.naturalWidth || image.width;
-    const height = image.naturalHeight || image.height;
-    const scale = Math.min(1, maxDimension / Math.max(width, height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(width * scale));
-    canvas.height = Math.max(1, Math.round(height * scale));
-    const context = canvas.getContext('2d');
-    if (!context) {
-        throw new Error('Browser tidak bisa memproses gambar ini.');
-    }
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas;
-}
-
-function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number) {
-    return new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob(blob => {
-            if (blob) {
-                resolve(blob);
-                return;
-            }
-            reject(new Error('Gambar gagal dikompresi.'));
-        }, type, quality);
-    });
-}
-
-function blobToDataUrl(blob: Blob) {
-    return new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error('Gambar gagal dipaketkan.'));
-        reader.readAsDataURL(blob);
-    });
-}
-
-function cleanImageName(name: string) {
-    const baseName = name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
-    return (baseName || 'Attached image').slice(0, 120);
-}
-
-function createClientId() {
-    return crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
-
-function formatBytes(bytes: number) {
-    if (bytes < 1024) {
-        return `${bytes} B`;
-    }
-    if (bytes < 1024 * 1024) {
-        return `${Math.round(bytes / 1024)} KB`;
-    }
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function hasReadableText(html: string) {

@@ -4,13 +4,13 @@ import idTrieUrl from '../../node_modules/@cspell/dict-id-id/dict/id-id.trie?url
 import englishAffUrl from '../../node_modules/dictionary-en/index.aff?url';
 import englishDicUrl from '../../node_modules/dictionary-en/index.dic?url';
 
-const [idTrieRaw, englishAff, englishDic] = await Promise.all([
-    loadDictionary(idTrieUrl),
-    loadDictionary(englishAffUrl),
-    loadDictionary(englishDicUrl),
-]);
-const indonesianTrie = decodeTrie(idTrieRaw);
-const englishSpell = nspell(englishAff, englishDic);
+type Dictionaries = {
+    indonesianTrie: ReturnType<typeof decodeTrie>;
+    englishSpell: ReturnType<typeof nspell>;
+};
+
+let dictionaries: Dictionaries | null = null;
+let dictionariesPromise: Promise<Dictionaries> | null = null;
 const WORD_PATTERN = /[\p{L}]+(?:['\u2018\u2019-][\p{L}]+)*/gu;
 const SPELLING_CACHE_LIMIT = 6000;
 const spellingCache = new Map<string, boolean>();
@@ -61,6 +61,26 @@ async function loadDictionary(url: string) {
     return response.text();
 }
 
+export function loadSpellcheckDictionaries() {
+    if (!dictionariesPromise) {
+        dictionariesPromise = Promise.all([
+            loadDictionary(idTrieUrl),
+            loadDictionary(englishAffUrl),
+            loadDictionary(englishDicUrl),
+        ]).then(([idTrieRaw, englishAff, englishDic]) => {
+            dictionaries = {
+                indonesianTrie: decodeTrie(idTrieRaw),
+                englishSpell: nspell(englishAff, englishDic),
+            };
+            return dictionaries;
+        }).catch((error: unknown) => {
+            dictionariesPromise = null;
+            throw error;
+        });
+    }
+    return dictionariesPromise;
+}
+
 export type SpellToken = {
     word: string;
     index: number;
@@ -68,9 +88,9 @@ export type SpellToken = {
 
 export function getSpellTokens(text: string): SpellToken[] {
     const tokens: SpellToken[] = [];
-    WORD_PATTERN.lastIndex = 0;
+    const wordPattern = new RegExp(WORD_PATTERN.source, WORD_PATTERN.flags);
 
-    for (const match of text.matchAll(WORD_PATTERN)) {
+    for (const match of text.matchAll(wordPattern)) {
         if (typeof match.index !== 'number') {
             continue;
         }
@@ -101,6 +121,11 @@ export function getAutoCorrection(word: string) {
 }
 
 function isAcceptedWord(word: string) {
+    // Until the dictionaries arrive, avoid marking words as incorrect or
+    // caching temporary results that would survive dictionary loading.
+    if (!dictionaries) {
+        return true;
+    }
     const normalized = normalizeToken(word);
     if (!normalized || normalized.length <= 1) {
         return true;
@@ -122,7 +147,9 @@ function isAcceptedWord(word: string) {
 }
 
 function hasDictionaryWord(word: string) {
-    return DOMAIN_WORDS.has(word) || indonesianTrie.hasWord(word, false) || englishSpell.correct(word);
+    return DOMAIN_WORDS.has(word)
+        || Boolean(dictionaries?.indonesianTrie.hasWord(word, false))
+        || Boolean(dictionaries?.englishSpell.correct(word));
 }
 
 function hasAcceptedDerivedForm(word: string) {
@@ -176,13 +203,16 @@ function stripDerivationalSuffix(word: string) {
 }
 
 function chooseSuggestion(word: string) {
+    if (!dictionaries) {
+        return null;
+    }
     const suggestions = [
-        ...indonesianTrie.suggest(word, {
+        ...dictionaries.indonesianTrie.suggest(word, {
             changeLimit: 4,
             ignoreCase: true,
             numSuggestions: 4,
         }),
-        ...englishSpell.suggest(word).slice(0, 4),
+        ...dictionaries.englishSpell.suggest(word).slice(0, 4),
     ];
 
     let best: { word: string; distance: number } | null = null;

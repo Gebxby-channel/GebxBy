@@ -11,8 +11,10 @@ const API_BASE_URL = normalizeBaseUrl(
 );
 const DIST_DIR = path.resolve('dist');
 const FEED_LIMIT = clampNumber(process.env.SITEMAP_FEED_LIMIT, 1, 50, 50);
-const MAX_ARTICLES = clampNumber(process.env.SITEMAP_MAX_ARTICLES, 1, 50_000, 50_000);
-const MAX_PAGES = clampNumber(process.env.SITEMAP_MAX_PAGES, 1, 1_000, Math.ceil(MAX_ARTICLES / FEED_LIMIT));
+// Keep static generation bounded: one HTML file is emitted for each article.
+// Larger archives should use a paginated sitemap strategy instead.
+const MAX_ARTICLES = clampNumber(process.env.SITEMAP_MAX_ARTICLES, 1, 5_000, 5_000);
+const MAX_PAGES = clampNumber(process.env.SITEMAP_MAX_PAGES, 1, 100, Math.ceil(MAX_ARTICLES / FEED_LIMIT));
 const REQUEST_TIMEOUT_MS = clampNumber(process.env.SITEMAP_REQUEST_TIMEOUT_MS, 3_000, 60_000, 25_000);
 const FETCH_RETRIES = clampNumber(process.env.SITEMAP_FETCH_RETRIES, 0, 5, 3);
 

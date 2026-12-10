@@ -1,13 +1,5 @@
 @import "tailwindcss";
 
-@font-face {
-    font-family: "MyCustomFont";
-    src: url("./assets/Angellica Signature.otf") format("opentype");
-    font-weight: normal;
-    font-style: normal;
-    font-display: swap;
-}
-
 @theme {
     --color-re-red: #ff1744;
     --color-re-dark: #000000;

@@ -1,8 +1,5 @@
 import { useEffect, useId } from 'react';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
-import { UserRound } from 'lucide-react';
-import type { Badge, PublicUser } from '../types/forum';
-import BadgeStrip from './BadgeStrip';
 
 export function Button({
   children,
@@ -158,46 +155,11 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   );
 }
 
-export function UserChip({ user, onClick }: { user?: PublicUser; onClick?: () => void }) {
-  const defaultAvatar = `https://ui-avatars.com/api/?background=1a3a63&color=fff&name=${encodeURIComponent(user?.name || 'User')}`;
-  const content = (
-    <>
-      <span className="h-8 w-8 overflow-hidden border border-[var(--app-border-soft)] bg-[var(--app-surface)]">
-        {user?.picture ? (
-          <img src={user.picture} alt="" width={32} height={32} className="h-full w-full object-cover" referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.src = defaultAvatar; }} />
-        ) : (
-          <span className="flex h-full w-full items-center justify-center text-[var(--app-text-muted)]"><UserRound size={14} /></span>
-        )}
-      </span>
-      <span className="min-w-0">
-        <span className="block truncate font-mono text-[10px] font-black uppercase text-[var(--app-text)]">{user?.name || 'Unknown'}</span>
-        <span className="block truncate font-mono text-[8px] uppercase text-[var(--app-text-dim)]">{user?.username ? `@${user.username}` : user?.designation || 'Archive Officer'}</span>
-      </span>
-    </>
-  );
-  if (!onClick) {
-    return <span className="inline-flex max-w-full items-center gap-2">{content}</span>;
-  }
-  return (
-    <button type="button" onClick={onClick} className="inline-flex max-w-full items-center gap-2 text-left hover:text-[var(--app-accent)]">
-      {content}
-    </button>
-  );
-}
-
 export function StatChip({ label, value, danger = false }: { label: string; value: number | string; danger?: boolean }) {
   return (
     <div className="border border-[var(--app-border)] bg-[var(--app-surface)] p-4">
       <p className="m-0 font-mono text-[9px] font-black uppercase tracking-[0.25em] text-[var(--app-text-dim)]">{label}</p>
       <p className={`m-0 mt-2 font-mono text-2xl font-black ${danger ? 'text-[var(--app-accent)]' : 'text-[var(--app-text)]'}`}>{value}</p>
     </div>
-  );
-}
-
-export function BadgeChip({ badge, onClick }: { badge: Badge; onClick?: () => void }) {
-  return (
-    <button type="button" onClick={onClick} disabled={!onClick} className="disabled:cursor-default">
-      <BadgeStrip badges={[badge]} />
-    </button>
   );
 }

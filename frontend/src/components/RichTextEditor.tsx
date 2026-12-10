@@ -24,7 +24,7 @@ import {
     Undo2,
 } from 'lucide-react';
 import { useFeedback } from './feedback';
-import { getAutoCorrection, getSpellTokens, isMisspelledWord } from '../lib/writerSpellcheck';
+import { getAutoCorrection, getSpellTokens, isMisspelledWord, loadSpellcheckDictionaries } from '../lib/writerSpellcheck';
 
 const bilingualSpellcheckKey = new PluginKey<DecorationSet>('bilingualSpellcheck');
 const BOUNDARY_PATTERN = /^[\s.,!?;:)\]}]+$/;
@@ -39,7 +39,7 @@ const BilingualSpellcheck = Extension.create({
                 state: {
                     init: (_, state) => buildSpellcheckDecorations(state.doc),
                     apply(transaction, decorationSet, _oldState, newState) {
-                        if (transaction.docChanged) {
+                            if (transaction.docChanged || transaction.getMeta(bilingualSpellcheckKey) === 'dictionary-ready') {
                             return buildSpellcheckDecorations(newState.doc);
                         }
                         return decorationSet.map(transaction.mapping, transaction.doc);
@@ -118,6 +118,19 @@ export default function RichTextEditor({
         }
         editor.commands.setContent(content || '', { emitUpdate: false });
     }, [content, editor]);
+
+    useEffect(() => {
+        if (!editor) return;
+        let active = true;
+        void loadSpellcheckDictionaries().then(() => {
+            if (active) {
+                editor.view.dispatch(editor.state.tr.setMeta(bilingualSpellcheckKey, 'dictionary-ready'));
+            }
+        }).catch((error: unknown) => {
+            console.warn('Pemeriksa ejaan tidak dapat memuat kamus.', error);
+        });
+        return () => { active = false; };
+    }, [editor]);
 
     const transformSelection = (mode: 'upper' | 'lower') => {
         if (!editor) return;
