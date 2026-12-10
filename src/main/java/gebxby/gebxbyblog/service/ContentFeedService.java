@@ -14,8 +14,10 @@ import gebxby.gebxbyblog.repository.ContentVoteRepository;
 import gebxby.gebxbyblog.repository.FollowRepository;
 import gebxby.gebxbyblog.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -38,7 +40,7 @@ import java.util.Arrays;
 import java.util.regex.Pattern;
 
 @Service
-public class ContentFeedService {
+public class ContentFeedService implements ContentFeedOperations {
     private static final int DEFAULT_FEED_LIMIT = 20;
     private static final int MAX_FEED_LIMIT = 50;
 
@@ -48,6 +50,7 @@ public class ContentFeedService {
     private final ForumMapper mapper;
     private final FollowRepository followRepository;
     private final UserRepository userRepository;
+    private final UserService userService;
 
     @Autowired
     public ContentFeedService(ContentRepository contentRepository,
@@ -55,13 +58,15 @@ public class ContentFeedService {
                               CommentRepository commentRepository,
                               FollowRepository followRepository,
                               ForumMapper mapper,
-                              UserRepository userRepository) {
+                              UserRepository userRepository,
+                              UserService userService) {
         this.contentRepository = contentRepository;
         this.voteRepository = voteRepository;
         this.commentRepository = commentRepository;
         this.mapper = mapper;
         this.followRepository = followRepository;
         this.userRepository = userRepository;
+        this.userService = userService;
     }
 
     public ContentFeedService(ContentRepository contentRepository,
@@ -69,14 +74,54 @@ public class ContentFeedService {
                               CommentRepository commentRepository,
                               FollowRepository followRepository,
                               ForumMapper mapper) {
-        this(contentRepository, voteRepository, commentRepository, followRepository, mapper, null);
+        this(contentRepository, voteRepository, commentRepository, followRepository, mapper, null, null);
     }
 
     public ContentFeedService(ContentRepository contentRepository,
                               ContentVoteRepository voteRepository,
                               CommentRepository commentRepository,
                               ForumMapper mapper) {
-        this(contentRepository, voteRepository, commentRepository, null, mapper);
+        this(contentRepository, voteRepository, commentRepository, null, mapper, null, null);
+    }
+
+    @Override
+    public List<ContentResponse> findAll(User viewer) {
+        List<Content> contents = contentRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(this::isPublished).toList();
+        Map<UUID, VoteDirection> votes = resolveUserVotes(contents, viewer);
+        return contents.stream().map(content -> mapper.toContentResponse(content,
+                votes.getOrDefault(content.getIdContent(), VoteDirection.NONE))).toList();
+    }
+
+    @Override
+    public List<ContentResponse> findByCategory(String category, User viewer) {
+        if (!StringUtils.hasText(category) || "all".equalsIgnoreCase(category)) return findAll(viewer);
+        List<Content> contents = contentRepository.findByKategoriIgnoreCaseOrderByCreatedAtDesc(category.trim()).stream()
+                .filter(this::isPublished).toList();
+        Map<UUID, VoteDirection> votes = resolveUserVotes(contents, viewer);
+        return contents.stream().map(content -> mapper.toContentResponse(content,
+                votes.getOrDefault(content.getIdContent(), VoteDirection.NONE))).toList();
+    }
+
+    @Override
+    public List<ContentResponse> findByAuthor(UUID authorId, User viewer) {
+        List<Content> contents = contentRepository.findByAuthorIdOrderByCreatedAtDesc(authorId).stream()
+                .filter(content -> isPublished(content) || canViewDraft(content, viewer)).toList();
+        Map<UUID, VoteDirection> votes = resolveUserVotes(contents, viewer);
+        return contents.stream().map(content -> mapper.toContentResponse(content,
+                votes.getOrDefault(content.getIdContent(), VoteDirection.NONE))).toList();
+    }
+
+    @Override
+    public Page<ContentResponse> getPagedContent(int page, int size, String sortBy, String category, User viewer) {
+        Pageable pageable = PageRequest.of(page, size,
+                Sort.by(Sort.Direction.DESC, sortBy != null ? sortBy : "createdAt"));
+        Page<Content> contentPage = category != null && !category.isEmpty()
+                && !category.equalsIgnoreCase("All") && !category.equalsIgnoreCase("General")
+                ? contentRepository.findByKategori(category, pageable)
+                : contentRepository.findAll(pageable);
+        return contentPage.map(content -> mapper.toContentResponse(content,
+                resolveUserVotes(List.of(content), viewer).getOrDefault(content.getIdContent(), VoteDirection.NONE)));
     }
 
     public List<ContentResponse> feed(String mode, String category, int limit, User viewer) {
@@ -425,6 +470,14 @@ public class ContentFeedService {
 
     private boolean isPublished(Content content) {
         return content == null || content.getStatus() == null || "PUBLISHED".equalsIgnoreCase(content.getStatus());
+    }
+
+    private boolean canViewDraft(Content content, User viewer) {
+        if (content == null || content.getStatus() == null || !"DRAFT".equalsIgnoreCase(content.getStatus())
+                || viewer == null || viewer.getUserID() == null) return false;
+        if (userService != null ? userService.isAdmin(viewer) : viewer.isAdmin()) return true;
+        UUID authorId = content.getUser() == null ? null : content.getUser().getUserID();
+        return authorId != null && authorId.equals(viewer.getUserID());
     }
 
     private String normalizeCategory(String category) {

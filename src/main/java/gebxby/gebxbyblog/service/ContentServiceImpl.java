@@ -19,9 +19,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -38,7 +35,6 @@ import gebxby.gebxbyblog.dto.ContentProfileStatsResponse;
 import gebxby.gebxbyblog.dto.FeedResponse;
 import gebxby.gebxbyblog.dto.VoteBatchResponse;
 import gebxby.gebxbyblog.model.Content;
-import gebxby.gebxbyblog.model.ContentRepostReference;
 import gebxby.gebxbyblog.model.ContentVote;
 import gebxby.gebxbyblog.model.User;
 import gebxby.gebxbyblog.model.VoteDirection;
@@ -70,7 +66,10 @@ public class ContentServiceImpl implements ContentService {
     private final GenreRepository genreRepository;
     private final ForumMapper mapper;
     private final ActivityLogService activityLogService;
-    private final ContentFeedService feedService;
+    private final ContentPublishService publishService;
+    private final ContentRepostService repostService;
+    private final ContentVoteService contentVoteService;
+    private final ContentFeedOperations feedService;
     private final ContentAnalyticsService analyticsService;
     private final ArticleContentPolicy articlePolicy;
     private final ContentCounterService counterService;
@@ -91,14 +90,17 @@ public class ContentServiceImpl implements ContentService {
                               ForumMapper mapper,
                               ActivityLogService activityLogService,
                               @Value("${app.max-upload-bytes:5242880}") long maxUploadBytes,
-                              ContentFeedService feedService,
+                              ContentFeedOperations feedService,
                               ContentAnalyticsService analyticsService,
                               ArticleContentPolicy articlePolicy,
                               ContentCounterService counterService,
                               ValidReadTrackingService readTrackingService,
                               UserSnapshotService userSnapshotService,
                               SeoRefreshService seoRefreshService,
-                              NotificationService notificationService) {
+                              NotificationService notificationService,
+                              ContentPublishService publishService,
+                              ContentRepostService repostService,
+                              ContentVoteService contentVoteService) {
         this.contentRepository = contentRepository;
         this.voteRepository = voteRepository;
         this.commentRepository = commentRepository;
@@ -106,6 +108,9 @@ public class ContentServiceImpl implements ContentService {
         this.genreRepository = genreRepository;
         this.mapper = mapper;
         this.activityLogService = activityLogService;
+        this.publishService = publishService;
+        this.repostService = repostService;
+        this.contentVoteService = contentVoteService;
         this.feedService = feedService;
         this.analyticsService = analyticsService;
         this.articlePolicy = articlePolicy;
@@ -146,146 +151,60 @@ public class ContentServiceImpl implements ContentService {
                 new ContentAnalyticsService(contentRepository, voteRepository, userRepository, mapper),
                 new ArticleContentPolicy(mediaPipelineService, maxUploadBytes),
                 new ContentCounterService(contentRepository, null),
-                new ValidReadTrackingService(null),
-                new UserSnapshotService(),
-                seoRefreshService,
-                null);
+                new ValidReadTrackingService(null), new UserSnapshotService(), seoRefreshService, null,
+                new ContentPublishServiceImpl(contentRepository, voteRepository, userService,
+                        new ArticleContentPolicy(mediaPipelineService, maxUploadBytes), new UserSnapshotService(), mapper,
+                        activityLogService, null),
+                new ContentRepostServiceImpl(contentRepository, userService,
+                        new ArticleContentPolicy(mediaPipelineService, maxUploadBytes), new UserSnapshotService(), mapper,
+                        activityLogService, null),
+                new ContentVoteServiceImpl(contentRepository, voteRepository, commentRepository, userService,
+                        new ContentCounterService(contentRepository, null), null,
+                        new ContentAnalyticsService(contentRepository, voteRepository, userRepository, mapper), mapper));
     }
 
     @Override
     public ContentResponse addContent(ContentRequest request, User author) {
-        userService.ensureActive(author);
-        Content content = new Content();
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
-        content.setIdContent(UUID.randomUUID());
-        articlePolicy.applyPublishedFields(content, request);
-        content.setStatus(STATUS_PUBLISHED);
-        content.setUser(userSnapshotService.snapshot(author));
-        content.setCreatedAt(now);
-        content.setUpdatedAt(now);
-        Content saved = contentRepository.save(content);
-        recordPublicationSafely(saved, author);
-        notifyContentPublishedSafely(saved, author);
-        notifyContentMentionsSafely(saved, author);
+        ContentResponse response = publishService.publish(request, author);
         invalidateContentCaches();
         requestSeoRefreshSafely("content-published");
-        return mapper.toContentResponse(saved, VoteDirection.NONE, true);
+        return response;
     }
 
     @Override
     public ContentResponse repost(UUID contentId, ContentRepostRequest request, User author) {
-        userService.ensureActive(author);
-        Content original = getContentOrThrow(contentId);
-        if (!isPublished(original)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tulisan tidak ditemukan");
-        }
-        String type = request == null || request.type() == null ? "REPOST" : request.type().trim().toUpperCase(java.util.Locale.ROOT);
-        if (!"REPOST".equals(type) && !"QUOTE".equals(type)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Jenis repost tidak valid");
-        }
-        String quoteText = request == null || request.text() == null ? "" : request.text().trim();
-        if (quoteText.length() > 2_000) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Kutipan maksimal 2.000 karakter");
-        }
-        if ("QUOTE".equals(type) && quoteText.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Isi komentar quote wajib diisi");
-        }
-
-        ContentRepostReference reference = original.getRepostReference();
-        if (reference == null) {
-            reference = new ContentRepostReference();
-            reference.setIdContent(original.getIdContent());
-            reference.setHead(original.getHead());
-            reference.setPreview(org.jsoup.Jsoup.parse(original.getParagrafs() == null ? "" : original.getParagrafs()).text());
-            reference.setKategori(original.getKategori());
-            reference.setCreatedAt(original.getCreatedAt());
-            reference.setUser(userSnapshotService.snapshot(original.getUser()));
-            if (reference.getPreview().length() > 360) reference.setPreview(reference.getPreview().substring(0, 360));
-        }
-
-        String repostBody = "QUOTE".equals(type)
-                ? "<p>" + org.springframework.web.util.HtmlUtils.htmlEscape(quoteText).replace("\n", "<br>") + "</p>"
-                : "<p>Repost</p>";
-        Content repost = new Content();
-        repost.setIdContent(UUID.randomUUID());
-        articlePolicy.applyPublishedFields(repost, new ContentRequest(original.getHead(), null, repostBody,
-                original.getKategori(), List.of()));
-        repost.setUser(userSnapshotService.snapshot(author));
-        repost.setStatus(STATUS_PUBLISHED);
-        repost.setRepostType(type);
-        repost.setRepostReference(reference);
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
-        repost.setCreatedAt(now);
-        repost.setUpdatedAt(now);
-        Content saved = contentRepository.save(repost);
-        recordPublicationSafely(saved, author);
-        notifyContentPublishedSafely(saved, author);
-        if ("QUOTE".equals(type)) notifyContentMentionsSafely(saved, author);
+        ContentResponse response = repostService.repost(contentId, request, author);
         invalidateContentCaches();
         requestSeoRefreshSafely("content-reposted");
-        return mapper.toContentResponse(saved, VoteDirection.NONE, false);
+        return response;
     }
 
     @Override
     public ContentResponse saveDraft(UUID draftId, ContentRequest request, User author) {
-        userService.ensureActive(author);
-        Content draft = draftId == null ? new Content() : getContentOrThrow(draftId);
-        if (draftId == null) {
-            draft.setIdContent(UUID.randomUUID());
-            draft.setUser(userSnapshotService.snapshot(author));
-            draft.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
-        } else {
-            requireOwnerOrAdmin(draft, author);
-            if (!isDraft(draft)) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tulisan ini sudah diterbitkan");
-            }
-            refreshAuthorSnapshot(draft, author);
-        }
-        articlePolicy.applyDraftFields(draft, request);
-        draft.setStatus(STATUS_DRAFT);
-        draft.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
-        Content saved = contentRepository.save(draft);
+        ContentResponse response = publishService.saveDraft(draftId, request, author);
         invalidateContentCaches();
-        return mapper.toContentResponse(saved, resolveUserVote(saved.getIdContent(), author), true);
+        return response;
     }
 
     @Override
     public ContentResponse publishDraft(UUID draftId, ContentRequest request, User author) {
-        userService.ensureActive(author);
-        Content draft = getContentOrThrow(draftId);
-        requireOwnerOrAdmin(draft, author);
-        if (!isDraft(draft)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tulisan ini bukan draft");
-        }
-        refreshAuthorSnapshot(draft, author);
-        articlePolicy.applyPublishedFields(draft, request);
-        LocalDateTime publishedAt = LocalDateTime.now(ZoneOffset.UTC);
-        draft.setStatus(STATUS_PUBLISHED);
-        draft.setCreatedAt(publishedAt);
-        draft.setUpdatedAt(publishedAt);
-        Content saved = contentRepository.save(draft);
-        recordPublicationSafely(saved, author);
-        notifyContentMentionsSafely(saved, author);
+        ContentResponse response = publishService.publishDraft(draftId, request, author);
         invalidateContentCaches();
         requestSeoRefreshSafely("draft-published");
-        return mapper.toContentResponse(saved, resolveUserVote(saved.getIdContent(), author), true);
+        return response;
     }
 
     @Override
     public ContentResponse addContentFromDocx(MultipartFile file, String kategori, String title, List<ContentImageRequest> images, User author) throws IOException {
-        userService.ensureActive(author);
-        String text = articlePolicy.extractDocxText(file);
-
-        ContentRequest request = new ContentRequest(title, null, text, kategori, images == null ? List.of() : images);
-        return addContent(request, author);
+        ContentResponse response = publishService.publishDocx(file, kategori, title, images, author);
+        invalidateContentCaches();
+        requestSeoRefreshSafely("content-published");
+        return response;
     }
 
     @Override
     public List<ContentResponse> findAll(User viewer) {
-        return contentRepository.findAllByOrderByCreatedAtDesc().stream()
-                .filter(this::isPublished)
-                .map(content -> mapper.toContentResponse(content, resolveUserVote(content.getIdContent(), viewer)))
-                .toList();
+        return feedService.findAll(viewer);
     }
 
     @Override
@@ -305,7 +224,7 @@ public class ContentServiceImpl implements ContentService {
 
     @Override
     public FeedResponse profileFeedPage(UUID authorId, int page, int limit, User viewer) {
-        return feedService.profileFeedPage(authorId, page, limit, viewer);
+        return feedService.profileFeedPage(authorId, page, limit, "newest", false, viewer);
     }
 
     @Override
@@ -349,21 +268,12 @@ public class ContentServiceImpl implements ContentService {
 
     @Override
     public List<ContentResponse> findByCategory(String category, User viewer) {
-        if (!StringUtils.hasText(category) || "all".equalsIgnoreCase(category)) {
-            return findAll(viewer);
-        }
-        return contentRepository.findByKategoriIgnoreCaseOrderByCreatedAtDesc(category.trim()).stream()
-                .filter(this::isPublished)
-                .map(content -> mapper.toContentResponse(content, resolveUserVote(content.getIdContent(), viewer)))
-                .toList();
+        return feedService.findByCategory(category, viewer);
     }
 
     @Override
     public List<ContentResponse> findByAuthor(UUID userId, User viewer) {
-        return contentRepository.findByAuthorIdOrderByCreatedAtDesc(userId).stream()
-                .filter(content -> isPublished(content) || canViewDraft(content, viewer))
-                .map(content -> mapper.toContentResponse(content, resolveUserVote(content.getIdContent(), viewer)))
-                .toList();
+        return feedService.findByAuthor(userId, viewer);
     }
 
     @Override
@@ -442,131 +352,17 @@ public class ContentServiceImpl implements ContentService {
 
     @Override
     public ContentStatsResponse vote(UUID id, VoteDirection vote, User voter) {
-        userService.ensureActive(voter);
-        VoteDirection requestedVote = vote == null ? VoteDirection.NONE : vote;
-        Content content = getContentOrThrow(id);
-        if (!isPublished(content)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Draft belum bisa divote");
-        }
-        Optional<ContentVote> existing = voteRepository.findByContentIdAndUserId(id, voter.getUserID());
-        boolean newUpvote = requestedVote == VoteDirection.UP
-                && existing.map(current -> current.getVote() != VoteDirection.UP).orElse(true);
-        int upDelta = 0;
-        int downDelta = 0;
-
-        if (existing.isPresent()) {
-            ContentVote current = existing.get();
-            if (requestedVote == VoteDirection.NONE || current.getVote() == requestedVote) {
-                if (current.getVote() == VoteDirection.UP) {
-                    upDelta--;
-                } else if (current.getVote() == VoteDirection.DOWN) {
-                    downDelta--;
-                }
-                voteRepository.delete(current);
-                requestedVote = VoteDirection.NONE;
-            } else {
-                if (current.getVote() == VoteDirection.UP) {
-                    upDelta--;
-                } else if (current.getVote() == VoteDirection.DOWN) {
-                    downDelta--;
-                }
-                if (requestedVote == VoteDirection.UP) {
-                    upDelta++;
-                } else if (requestedVote == VoteDirection.DOWN) {
-                    downDelta++;
-                }
-                current.setVote(requestedVote);
-                current.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
-                current.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
-                voteRepository.save(current);
-            }
-        } else if (requestedVote != VoteDirection.NONE) {
-            ContentVote newVote = new ContentVote();
-            newVote.setId(ContentVote.buildId(id, voter.getUserID()));
-            newVote.setContentId(id);
-            newVote.setUserId(voter.getUserID());
-            newVote.setVote(requestedVote);
-            newVote.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
-            newVote.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
-            voteRepository.save(newVote);
-            if (requestedVote == VoteDirection.UP) {
-                upDelta++;
-            } else if (requestedVote == VoteDirection.DOWN) {
-                downDelta++;
-            }
-        }
-
-        if (upDelta != 0 || downDelta != 0) {
-            Content updated = counterService.incrementVotes(id, upDelta, downDelta);
-            if (updated != null) {
-                content = updated;
-            }
-        }
-        if (newUpvote) {
-            notifyContentUpvoteSafely(content, voter);
-        }
-        analyticsService.invalidate();
-        return mapper.toStatsResponse(content, commentRepository.countByContentIdAndDeletedFalse(id), requestedVote);
+        return contentVoteService.vote(id, vote, voter);
     }
 
     @Override
     public VoteBatchResponse batchVotes(Collection<UUID> contentIds, User viewer) {
-        if (contentIds == null || contentIds.isEmpty()) {
-            return new VoteBatchResponse(List.of());
-        }
-        List<UUID> ids = contentIds.stream()
-                .filter(java.util.Objects::nonNull)
-                .distinct()
-                .limit(100)
-                .toList();
-        Map<UUID, VoteDirection> votesByContent = new HashMap<>();
-        if (viewer != null && viewer.getUserID() != null) {
-            voteRepository.findByContentIdInAndUserId(ids, viewer.getUserID())
-                    .forEach(vote -> votesByContent.put(vote.getContentId(), vote.getVote()));
-        }
-        Map<UUID, Content> contentsById = new HashMap<>();
-        contentRepository.findAllById(ids)
-                .forEach(content -> contentsById.put(content.getIdContent(), content));
-        List<ContentStatsResponse> stats = ids.stream()
-                .map(contentsById::get)
-                .filter(java.util.Objects::nonNull)
-                .filter(content -> isPublished(content) || canViewDraft(content, viewer))
-                .map(content -> mapper.toStatsResponse(
-                        content,
-                        commentRepository.countByContentIdAndDeletedFalse(content.getIdContent()),
-                        votesByContent.getOrDefault(content.getIdContent(), VoteDirection.NONE)
-                ))
-                .toList();
-        return new VoteBatchResponse(stats);
+        return contentVoteService.batchVotes(contentIds, viewer);
     }
 
     @Override
     public List<ContentResponse> findVotedByUser(User viewer, VoteDirection direction) {
-        if (viewer == null || viewer.getUserID() == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Login diperlukan untuk melihat vote tersimpan");
-        }
-        if (direction != VoteDirection.UP && direction != VoteDirection.DOWN) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Arah vote harus UP atau DOWN");
-        }
-        List<UUID> contentIds = voteRepository.findByUserId(viewer.getUserID()).stream()
-                .filter(vote -> vote.getVote() == direction)
-                .sorted((left, right) -> {
-                    if (left.getCreatedAt() == null) return 1;
-                    if (right.getCreatedAt() == null) return -1;
-                    return right.getCreatedAt().compareTo(left.getCreatedAt());
-                })
-                .map(ContentVote::getContentId)
-                .distinct()
-                .toList();
-        Map<UUID, Content> contentById = new HashMap<>();
-        contentRepository.findAllById(contentIds).stream()
-                .filter(this::isPublished)
-                .forEach(content -> contentById.put(content.getIdContent(), content));
-        return contentIds.stream()
-                .map(contentById::get)
-                .filter(java.util.Objects::nonNull)
-                .map(content -> mapper.toContentResponse(content, direction))
-                .toList();
+        return contentVoteService.findVotedByUser(viewer, direction);
     }
 
     @Override
@@ -660,41 +456,6 @@ public class ContentServiceImpl implements ContentService {
         content.setUser(userSnapshotService.snapshot(content.getUser()));
     }
 
-    private void recordPublicationSafely(Content content, User author) {
-        try {
-            activityLogService.recordPublication(content, author);
-        } catch (RuntimeException ex) {
-            log.warn("Publication log failed for content {}. Content save remains successful.", content == null ? null : content.getIdContent(), ex);
-        }
-    }
-
-    private void notifyContentMentionsSafely(Content content, User author) {
-        if (notificationService == null) return;
-        try {
-            notificationService.notifyContentMentions(content, author);
-        } catch (RuntimeException exception) {
-            log.warn("Mention notifications could not be created for content {}", content.getIdContent(), exception);
-        }
-    }
-
-    private void notifyContentPublishedSafely(Content content, User author) {
-        if (notificationService == null) return;
-        try {
-            notificationService.notifyContentPublished(content, author);
-        } catch (RuntimeException exception) {
-            log.warn("Follower notifications could not be created for content {}", content.getIdContent(), exception);
-        }
-    }
-
-    private void notifyContentUpvoteSafely(Content content, User voter) {
-        if (notificationService == null) return;
-        try {
-            notificationService.notifyContentUpvote(content, voter);
-        } catch (RuntimeException exception) {
-            log.warn("Upvote notification could not be created for content {}", content.getIdContent(), exception);
-        }
-    }
-
     private void notifyNewContentMentionsSafely(Content content, User author, String previousBody) {
         if (notificationService == null) return;
         try {
@@ -728,18 +489,7 @@ public class ContentServiceImpl implements ContentService {
     }
     @Override
     public Page<ContentResponse> getPagedContent(int page, int size, String sortBy, String category, User viewer) {
-        // Mengatur halaman, ukuran, dan sorting (Default: terbaru berdasarkan createdAt)
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, sortBy != null ? sortBy : "createdAt"));
-        
-        Page<Content> contentPage;
-        if (category != null && !category.isEmpty() && !category.equalsIgnoreCase("All") && !category.equalsIgnoreCase("General")) {
-            contentPage = contentRepository.findByKategori(category, pageable);
-        } else {
-            contentPage = contentRepository.findAll(pageable);
-        }
-        
-        // Mapping dokumen Content ke ContentResponse DTO
-        return contentPage.map(content -> mapper.toContentResponse(content, resolveUserVote(content.getIdContent(), viewer)));
+        return feedService.getPagedContent(page, size, sortBy, category, viewer);
     }
 
 }
