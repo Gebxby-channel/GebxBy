@@ -56,7 +56,7 @@ export default function CommentNode({
     return (
         <div className="relative pl-3 sm:pl-4" style={{ marginLeft: depth > 0 ? Math.min(depth, 4) * 10 : 0 }}>
             <div className="absolute bottom-0 left-0 top-0 w-px" style={{ backgroundColor: depthTone }} />
-            <div className={`border p-4 ${comment.adminHighlighted ? 'border-[#ff1744] bg-[#190707]' : 'border-[#242424] bg-[#101010]'}`}>
+            <div className={`border-b border-l-2 p-4 ${comment.adminHighlighted ? 'border-l-[var(--app-accent)] bg-[var(--app-surface-2)]' : 'border-l-[var(--app-tertiary)] border-b-[var(--app-border)] bg-transparent'}`}>
                 <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
                     <button
                         type="button"
@@ -64,7 +64,7 @@ export default function CommentNode({
                         disabled={!comment.user?.userID}
                         className="flex min-w-0 items-center gap-3 text-left transition-all hover:text-[#ff1744] disabled:cursor-default"
                     >
-                        <span className="h-9 w-9 flex-shrink-0 overflow-hidden border border-[#333] bg-[#222] transition-all hover:border-[#ff1744]">
+                        <span className="h-9 w-9 flex-shrink-0 overflow-hidden rounded-full bg-[var(--app-surface-3)] transition-all">
                             {comment.user?.picture ? (
                                 <img src={comment.user.picture} alt="" width={36} height={36} className="h-full w-full object-cover" referrerPolicy="no-referrer" />
                             ) : (
@@ -80,7 +80,7 @@ export default function CommentNode({
                         <button
                             type="button"
                             onClick={() => void onReport(comment.id)}
-                            className="flex items-center gap-1 border border-[#333] px-2 py-1 font-mono text-[9px] font-black uppercase text-[#777] transition-all hover:border-[#ff1744] hover:text-[#ff1744]"
+                            className="flex items-center gap-1 px-2 py-1 font-mono text-[9px] font-black uppercase text-[var(--app-text-muted)] transition-all hover:text-[var(--app-accent)]"
                         >
                             <Flag size={12} />
                             Report
@@ -89,7 +89,7 @@ export default function CommentNode({
                             <button
                                 type="button"
                                 onClick={() => void onDelete(comment.id)}
-                                className="flex items-center gap-1 border border-[#333] px-2 py-1 font-mono text-[9px] font-black uppercase text-[#777] transition-all hover:border-[#ff1744] hover:text-[#ff1744]"
+                                className="flex items-center gap-1 px-2 py-1 font-mono text-[9px] font-black uppercase text-[var(--app-text-muted)] transition-all hover:text-[var(--app-accent)]"
                             >
                                 <Trash2 size={12} />
                                 Delete
@@ -102,7 +102,7 @@ export default function CommentNode({
                         Admin Highlight
                     </span>
                 )}
-                <p className={`m-0 whitespace-pre-wrap border-t border-[#1f1f1f] pt-3 font-sans text-sm leading-7 ${comment.deleted ? 'text-[#555]' : 'text-[#d1d5db]'}`}>
+                <p className={`m-0 whitespace-pre-wrap border-t border-[var(--app-border)] pt-3 font-sans text-sm leading-7 ${comment.deleted ? 'text-[var(--app-text-dim)]' : 'text-[var(--app-text-soft)]'}`}>
                     <MentionText text={comment.body} />
                 </p>
                 {!comment.deleted && (
@@ -124,7 +124,7 @@ export default function CommentNode({
                             disabled={replyPosting}
                             placeholder="Write reply..."
                             rows={3}
-                            className="min-h-20 resize-y border border-[#333] bg-[#0b0b0b] p-3 font-sans text-sm text-white outline-none focus:border-[#ff1744]"
+                            className="min-h-20 resize-y border border-[var(--app-border-soft)] bg-[var(--app-surface-2)] p-3 font-sans text-sm text-[var(--app-text)] outline-none focus:border-[var(--app-secondary)]"
                         />
                         <button
                             type="button"

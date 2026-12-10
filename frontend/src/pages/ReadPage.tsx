@@ -364,28 +364,28 @@ export default function ReadPage({ user }: { user: CurrentUser | null }) {
                     onShare={() => setShareOpen(true)}
                 />
 
-                <div className="mb-4 flex items-center justify-between gap-4 border-b border-[#222] pb-3">
+                <div className="mb-4 flex items-center justify-between gap-4 border-b border-[var(--app-border)] pb-3">
                     <button
                         type="button"
                         onClick={() => navigate('/')}
-                        className="group flex items-center gap-2 text-[#888] transition-all hover:text-white"
+                        className="group flex items-center gap-2 text-[var(--app-text-muted)] transition-all hover:text-[var(--app-secondary)]"
                     >
                         <span className="text-sm">←</span>
                         <span className="text-sm">Kembali ke beranda</span>
                     </button>
                 </div>
 
-                <main className="reader-paper overflow-hidden rounded-2xl border border-[#2a2a2a] shadow-sm">
-                    <header className="reader-paper-header border-b border-[#2a2a2a] px-5 py-5 sm:px-8 sm:py-7">
+                <main className="reader-paper overflow-hidden border-y border-[var(--app-border)]">
+                    <header className="reader-paper-header border-b border-[var(--app-border)] px-5 py-5 sm:px-8 sm:py-7">
                         <div className="mb-4 flex flex-wrap items-center gap-3">
                             <span className="rounded-full border border-[#ff1744]/50 bg-[#ff1744]/10 px-3 py-1 text-xs font-semibold text-[#ff1744]">
                                 {getCategoryLabel(content.kategori)}
                             </span>
-                            <span className="flex items-center gap-1.5 text-xs text-[#777]">
+                            <span className="flex items-center gap-1.5 text-xs text-[var(--app-text-muted)]">
                                 <CalendarDays size={13} />
                                 {formatArticleDate(content.createdAt)}
                             </span>
-                            <span className="text-xs text-[#888]">
+                            <span className="text-xs text-[var(--app-tertiary)]">
                                 #{id?.substring(0, 8)}
                             </span>
                         </div>
@@ -396,24 +396,24 @@ export default function ReadPage({ user }: { user: CurrentUser | null }) {
                     </header>
 
                     <div
-                        className="reader-content p-5 text-left font-serif text-[17px] leading-[1.85] text-[var(--app-text-soft)] selection:bg-[#ff1744] selection:text-white sm:p-8 sm:text-lg md:p-10 [&_blockquote]:my-6 [&_blockquote]:border-l-4 [&_blockquote]:border-[#ff1744] [&_blockquote]:pl-4 [&_br]:block [&_div]:mb-4 [&_h1]:mb-5 [&_h1]:text-3xl [&_h1]:font-semibold [&_h2]:mb-4 [&_h2]:text-2xl [&_h2]:font-semibold [&_li]:mb-2 [&_ol]:my-6 [&_ol]:pl-6 [&_p]:mb-6 [&_p:last-child]:mb-0 [&_pre]:my-6 [&_pre]:overflow-x-auto [&_pre]:border [&_pre]:border-[#333] [&_pre]:bg-black [&_pre]:p-4 [&_ul]:my-6 [&_ul]:pl-6"
+                        className="reader-content p-5 text-left font-serif text-[17px] leading-[1.85] text-[var(--app-text-soft)] selection:bg-[#ff1744] selection:text-white sm:p-8 sm:text-lg md:p-10 [&_blockquote]:my-6 [&_blockquote]:border-l-4 [&_blockquote]:border-[var(--app-secondary)] [&_blockquote]:pl-4 [&_br]:block [&_div]:mb-4 [&_h1]:mb-5 [&_h1]:text-3xl [&_h1]:font-semibold [&_h2]:mb-4 [&_h2]:text-2xl [&_h2]:font-semibold [&_li]:mb-2 [&_ol]:my-6 [&_ol]:pl-6 [&_p]:mb-6 [&_p:last-child]:mb-0 [&_pre]:my-6 [&_pre]:overflow-x-auto [&_pre]:border [&_pre]:border-[var(--app-border)] [&_pre]:bg-[var(--app-surface-3)] [&_pre]:p-4 [&_ul]:my-6 [&_ul]:pl-6"
                         dangerouslySetInnerHTML={{ __html: safeBody }}
                     />
 
                     <ImageGallery images={content.images ?? []} title={content.head} />
 
-                    <footer className="border-t border-[#2a2a2a] px-5 py-3 text-right text-xs text-[#777] sm:px-8">
+                    <footer className="border-t border-[var(--app-border)] px-5 py-3 text-right text-xs text-[var(--app-text-dim)] sm:px-8">
                         Akhir tulisan
                     </footer>
                     <div ref={readCompletionRef} className="h-2" aria-hidden="true" />
                 </main>
 
-                <section id="comments" className="reader-comments mt-6 scroll-mt-6 rounded-2xl border border-[#2a2a2a] p-4 md:p-6">
-                    <div className="mb-6 flex flex-col gap-2 border-b border-[#2a2a2a] pb-4 md:flex-row md:items-end md:justify-between">
+                <section id="comments" className="reader-comments mt-8 scroll-mt-6 border-t border-[var(--app-border)] py-6 md:py-8">
+                    <div className="mb-6 flex flex-col gap-2 border-b border-[var(--app-border)] pb-4 md:flex-row md:items-end md:justify-between">
                         <div>
                             <h2 className="m-0 font-sans text-lg font-semibold text-[var(--app-text)]">Diskusi</h2>
                         </div>
-                        <span className="text-xs text-[#777]">{stats?.commentCount ?? 0} komentar</span>
+                        <span className="text-xs text-[var(--app-text-muted)]">{stats?.commentCount ?? 0} komentar</span>
                     </div>
 
                     <div className="mb-8 flex flex-col gap-3">
@@ -424,7 +424,7 @@ export default function ReadPage({ user }: { user: CurrentUser | null }) {
                             onChange={setCommentBody}
                             placeholder={user ? 'Add field note...' : 'Login required to comment...'}
                             disabled={!user || rootCommentPosting}
-                            className="min-h-24 w-full resize-y border border-[#333] bg-[#0f0f0f] p-3 font-sans text-sm leading-6 text-white outline-none focus:border-[#ff1744] disabled:opacity-50"
+                            className="min-h-24 w-full resize-y border border-[var(--app-border-soft)] bg-[var(--app-surface-2)] p-3 font-sans text-sm leading-6 text-[var(--app-text)] outline-none focus:border-[#ff1744] disabled:opacity-50"
                         />
                         {commentNotice && (
                             <div className={`border px-3 py-2 font-mono text-[10px] font-black uppercase tracking-widest ${
@@ -448,7 +448,7 @@ export default function ReadPage({ user }: { user: CurrentUser | null }) {
                     <div className="space-y-4">
                         {commentsTruncated && <p className="m-0 border border-[#6b4d18] bg-[#211a0b] px-4 py-3 text-xs leading-5 text-[#e7c878]">Utas ini sangat panjang. Sebagian balasan yang lebih dalam tidak dimuat agar halaman tetap ringan.</p>}
                         {comments.length === 0 ? (
-                            <div className="border border-dashed border-[#2a2a2a] py-12 text-center font-mono text-xs uppercase tracking-widest text-[#444]">
+                            <div className="py-10 text-center text-sm text-[var(--app-text-dim)]">
                                 Belum ada komentar.
                             </div>
                         ) : (
@@ -619,7 +619,7 @@ function ArticleActionRail({
 }) {
     return (
         <aside className="sticky top-2 z-40 mb-4 flex justify-center">
-            <div className="flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full border border-[#2a2a2a] bg-[var(--app-surface)]/95 p-1.5 shadow-sm backdrop-blur sm:gap-2 sm:p-2">
+            <div className="flex max-w-full items-center gap-1.5 overflow-x-auto border-b border-[var(--app-border)] bg-transparent p-1.5 sm:gap-2 sm:p-2">
                 <RailButton icon={<Eye size={16} />} label="Read count" value={stats?.viewCount ?? content.viewCount} />
                 <RailButton active={stats?.userVote === 'UP'} disabled={busy} icon={<ArrowBigUp size={17} />} label="UP" value={stats?.upCount ?? content.upCount} onClick={() => void onVote('UP')} />
                 <RailButton active={stats?.userVote === 'DOWN'} disabled={busy} icon={<ArrowBigDown size={17} />} label="DOWN" value={stats?.downCount ?? content.downCount} onClick={() => void onVote('DOWN')} />
@@ -656,12 +656,12 @@ function RailButton({
         </>
     );
 
-    const className = `flex h-10 min-w-10 items-center justify-center gap-1 rounded-full border px-2 font-sans text-xs font-medium transition-all disabled:cursor-wait ${
+    const className = `flex h-10 min-w-10 items-center justify-center gap-1 px-2 font-sans text-xs font-medium transition-all disabled:cursor-wait ${
         active
-            ? 'border-[#ff1744] bg-[#ff1744] text-white'
+            ? 'bg-[#ff1744] text-white'
             : danger
-                ? 'border-[#333] text-[#ff1744] hover:border-[#ff1744] hover:bg-[#200707]'
-                : 'border-[#333] text-[#777] hover:border-[#ff1744] hover:text-white'
+                ? 'text-[var(--app-accent)] hover:bg-[var(--app-surface-3)]'
+                : 'text-[var(--app-text-muted)] hover:bg-[var(--app-surface-3)] hover:text-[var(--app-text)]'
     }`;
 
     if (!onClick) {
@@ -705,9 +705,9 @@ function ArticleAuthorBox({
             type="button"
             onClick={() => onOpenProfile(author?.userID)}
             disabled={!path}
-            className="flex w-full max-w-xl items-center gap-3 border border-[#2a2a2a] bg-[#101010] p-3 text-left transition-all hover:border-[#ff1744] disabled:cursor-default disabled:hover:border-[#2a2a2a]"
+            className="flex w-full max-w-xl items-center gap-3 border-l-2 border-[var(--app-secondary)] bg-transparent py-2 pl-3 text-left transition-all hover:border-[var(--app-accent)] disabled:cursor-default disabled:hover:border-[var(--app-secondary)]"
         >
-            <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden border border-[#333] bg-[#181818]">
+            <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--app-surface-3)]">
                 {author?.picture ? (
                     <img
                         src={author.picture}
@@ -723,7 +723,7 @@ function ArticleAuthorBox({
                 )}
             </span>
             <span className="min-w-0 flex-1">
-                <span className="block font-mono text-[10px] font-black uppercase tracking-[0.25em] text-[#666]">Author Archive</span>
+                <span className="block font-mono text-[10px] font-black uppercase tracking-[0.25em] text-[var(--app-secondary)]">Author Archive</span>
                 <span className="mt-1 block truncate font-mono text-sm font-black uppercase text-white">{author?.name || 'Unknown Officer'}</span>
                 <span className="mt-0.5 block truncate font-mono text-[10px] uppercase text-[#777]">{author?.username ? `@${author.username}` : author?.designation || 'No designation'}</span>
             </span>
@@ -739,17 +739,17 @@ function ImageGallery({ images, title }: { images: ContentImage[]; title: string
     const selected = images[Math.min(selectedIndex, images.length - 1)];
 
     return (
-        <section className="border-t border-[#2a2a2a] bg-[#101010] p-4 md:p-8">
+        <section className="border-t border-[var(--app-border)] bg-[var(--app-surface-2)] p-4 md:p-8">
             <div className="mb-4 flex items-end justify-between gap-4">
                 <div>
                     <p className="m-0 font-mono text-[10px] font-black uppercase tracking-[0.35em] text-[#ff1744]">Visual Evidence</p>
-                    <h2 className="m-0 mt-1 font-mono text-sm font-black uppercase tracking-widest text-white">Attached Gallery</h2>
+                    <h2 className="m-0 mt-1 font-mono text-sm font-black uppercase tracking-widest text-[var(--app-text)]">Attached Gallery</h2>
                 </div>
-                <span className="font-mono text-[10px] font-bold uppercase text-[#666]">{images.length} File</span>
+                        <span className="font-mono text-[10px] font-bold uppercase text-[var(--app-tertiary)]">{images.length} File</span>
             </div>
 
             <div className="grid gap-4 lg:grid-cols-[1fr_150px]">
-                <figure className="m-0 overflow-hidden border border-[#333] bg-black">
+                <figure className="m-0 overflow-hidden bg-[var(--app-surface-3)]">
                     <div className="flex min-h-[260px] items-center justify-center md:min-h-[420px]">
                         <img
                             src={selected.data}

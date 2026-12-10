@@ -37,7 +37,7 @@ export default function MobileSidebar({ user, menuItems, onTerminate }: MobileSi
                         <Menu size={22} />
                     </button>
                     <NavLink to="/" aria-label="CodeXAvernico — Beranda" className="min-w-0 no-underline">
-                        <img src={brandLogo} alt="CodeXAvernico" width={170} height={48} className="h-12 w-[170px] object-contain object-left" />
+                        <img src={brandLogo} alt="CodeXAvernico" width={170} height={48} className="sidebar-brand-logo h-12 w-[170px] object-contain object-left" />
                     </NavLink>
                 </div>
 
