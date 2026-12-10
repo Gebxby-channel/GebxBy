@@ -52,6 +52,31 @@ html[data-theme="light"] {
     --app-overlay: rgba(15, 23, 42, 0.55);
 }
 
+html[data-theme="re4"] {
+    color-scheme: dark;
+    --app-bg: #1D1E21;
+    --app-surface: #3F4043;
+    --app-surface-2: #3F3929;
+    --app-surface-3: #6F5C47;
+    --app-surface-hover: #6F5C47;
+    --app-panel: #432720;
+    --app-input: #1D1E21;
+    --app-border: #6F5C47;
+    --app-border-soft: #A19791;
+    --app-text: #F4EEE7;
+    --app-text-soft: #D8D0C8;
+    --app-text-muted: #C2B6AA;
+    --app-text-dim: #A19791;
+    --app-accent: #A19791;
+    --app-secondary: #D4B88A;
+    --app-tertiary: #6F5C47;
+    --app-link: #4199DA;
+    --app-button: #D4B88A;
+    --app-success-border: #6F5C47;
+    --app-success-text: #D4B88A;
+    --app-overlay: rgba(14, 14, 16, 0.82);
+}
+
 html {
     background: var(--app-bg);
 }
@@ -345,6 +370,76 @@ html[data-theme="light"] .terminal-grid {
 
 html[data-theme="light"] .sidebar-brand-logo {
     filter: brightness(0) saturate(100%);
+}
+
+html[data-theme="re4"] .terminal-grid {
+    background-color: var(--app-bg);
+    background-image:
+        linear-gradient(rgba(161, 151, 145, 0.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(161, 151, 145, 0.06) 1px, transparent 1px);
+}
+
+html[data-theme="re4"] .terminal-grid aside.sticky {
+    background: var(--app-bg) !important;
+    border-color: var(--app-border) !important;
+}
+
+html[data-theme="re4"] .terminal-grid aside.sticky > button {
+    background: var(--app-button) !important;
+    color: var(--app-bg) !important;
+}
+
+html[data-theme="re4"] .bg-\[\#0f0f0f\],
+html[data-theme="re4"] .bg-\[\#101010\],
+html[data-theme="re4"] .bg-\[\#111\],
+html[data-theme="re4"] .bg-\[\#121212\],
+html[data-theme="re4"] .bg-\[\#151515\],
+html[data-theme="re4"] .bg-\[\#1a1a1a\] {
+    background-color: var(--app-surface) !important;
+}
+
+html[data-theme="re4"] .bg-\[\#0b0b0b\],
+html[data-theme="re4"] .bg-\[\#0d0d0d\] {
+    background-color: var(--app-bg) !important;
+}
+
+html[data-theme="re4"] .bg-\[\#1f1f1f\] {
+    background-color: var(--app-panel) !important;
+}
+
+html[data-theme="re4"] .bg-\[\#ff1744\],
+html[data-theme="re4"] .hover\:bg-\[\#ff1744\]:hover {
+    background-color: var(--app-button) !important;
+    border-color: var(--app-button) !important;
+    color: var(--app-bg) !important;
+}
+
+html[data-theme="re4"] .bg-\[\#ff1744\] *,
+html[data-theme="re4"] .hover\:bg-\[\#ff1744\]:hover * {
+    color: var(--app-bg) !important;
+}
+
+html[data-theme="re4"] .text-\[\#ff1744\],
+html[data-theme="re4"] .hover\:text-\[\#ff1744\]:hover {
+    color: var(--app-accent) !important;
+}
+
+html[data-theme="re4"] .border-\[\#ff1744\],
+html[data-theme="re4"] .hover\:border-\[\#ff1744\]:hover {
+    border-color: var(--app-accent) !important;
+}
+
+html[data-theme="re4"] .text-sky-400,
+html[data-theme="re4"] .hover\:text-sky-300:hover,
+html[data-theme="re4"] .reader-content a {
+    color: var(--app-link) !important;
+}
+
+html[data-theme="re4"] .border-\[\#222\],
+html[data-theme="re4"] .border-\[\#242424\],
+html[data-theme="re4"] .border-\[\#2a2a2a\],
+html[data-theme="re4"] .border-\[\#333\] {
+    border-color: var(--app-border) !important;
 }
 
 html[data-theme="light"] .bg-\[\#0f0f0f\],

@@ -174,7 +174,7 @@ function PerformanceInsights() {
 
 function readThemePreference(): ThemeMode {
     const stored = localStorage.getItem('gebxby:theme');
-    return stored === 'light' ? 'light' : 'dark';
+    return stored === 'light' || stored === 're4' ? stored : 'dark';
 }
 
 function GuestAccessPage({ title }: { title: string }) {

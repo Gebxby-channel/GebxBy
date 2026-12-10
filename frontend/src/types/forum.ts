@@ -1,6 +1,6 @@
 export type VoteDirection = 'UP' | 'DOWN' | 'NONE';
 
-export type ThemeMode = 'dark' | 'light';
+export type ThemeMode = 'dark' | 'light' | 're4';
 
 export type BadgeCode =
   | 'ADMIN'

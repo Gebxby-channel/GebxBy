@@ -51,7 +51,24 @@ export default function SettingsPage({
                 <div className="flex flex-wrap gap-3">
                     <ThemeButton active={theme === 'dark'} label="Black Default" onClick={() => onThemeChange('dark')} />
                     <ThemeButton active={theme === 'light'} label="White" onClick={() => onThemeChange('light')} />
+                    <ThemeButton active={theme === 're4'} label="RE4" onClick={() => onThemeChange('re4')} />
                 </div>
+                {theme === 're4' && (
+                    <div className="mt-4 flex flex-wrap gap-2" aria-label="Palet warna RE4">
+                        {[
+                            ['Latar', '#1D1E21'],
+                            ['Kartu', '#3F4043'],
+                            ['Panel', '#6F5C47'],
+                            ['Tombol', '#D4B88A'],
+                            ['Aksen', '#A19791'],
+                            ['Tautan', '#4199DA'],
+                            ['Latar kedua', '#3F3929'],
+                            ['Aksen kedua', '#432720'],
+                        ].map(([label, color]) => (
+                            <span key={label} title={label + ': ' + color} className="h-6 w-6 border border-white/30" style={{ backgroundColor: color }} />
+                        ))}
+                    </div>
+                )}
                 <p className="mt-3 font-mono text-[9px] uppercase tracking-widest text-[#555]">
                    jika tak suka dengan kegelapan, ganti ke tema cahaya. Atau tetap di default untuk pengalaman yang lebih atmosferik dan nyaman di mata saat menulis dalam waktu lama.
                 </p>
