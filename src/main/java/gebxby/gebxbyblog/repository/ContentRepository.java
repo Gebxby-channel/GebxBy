@@ -9,12 +9,23 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.data.mongodb.repository.Query;
+import org.springframework.data.mongodb.repository.Aggregation;
 import org.springframework.stereotype.Repository;
 
 import gebxby.gebxbyblog.model.Content;
 
 @Repository
 public interface ContentRepository extends MongoRepository<Content, UUID> {
+    @Aggregation(pipeline = {
+            "{ '$match': { 'user.userID': ?0, '$or': [ { 'status': 'PUBLISHED' }, { 'status': null } ] } }",
+            "{ '$group': { '_id': null, 'writings': { '$sum': 1 }, 'up': { '$sum': '$upCount' }, 'comments': { '$sum': '$commentCount' }, 'views': { '$sum': '$viewCount' } } }",
+            "{ '$project': { '_id': 0, 'writings': 1, 'up': 1, 'comments': 1, 'views': 1 } }"
+    })
+    gebxby.gebxbyblog.dto.ContentProfileStatsResponse summarizePublishedProfile(UUID userId);
+
+    @Query(value = "{ 'user.userID': ?0, 'status': 'DRAFT' }", count = true)
+    long countDraftsByAuthor(UUID userId);
+
     List<Content> findAllByOrderByCreatedAtDesc();
 
     List<Content> findAllByOrderByCreatedAtDesc(Pageable pageable);
@@ -64,6 +75,13 @@ public interface ContentRepository extends MongoRepository<Content, UUID> {
     @Query(value = "{ 'user.userID': ?0 }", fields = "{ 'images.data': 0, 'user.photo': 0 }", sort = "{ 'createdAt': -1, '_id': -1 }")
     List<Content> findProfileFeedByAuthorId(UUID userId, Pageable pageable);
 
+    @Query(value = "{ 'user.userID': ?0 }", fields = "{ 'images.data': 0, 'user.photo': 0 }", sort = "{ 'createdAt': 1, '_id': 1 }")
+    List<Content> findProfileFeedOldestByAuthorId(UUID userId, Pageable pageable);
+
+    @Query(value = "{ 'user.userID': ?0, '$or': [ { 'status': 'PUBLISHED' }, { 'status': null } ] }",
+            fields = "{ 'images.data': 0, 'user.photo': 0 }", sort = "{ 'createdAt': 1, '_id': 1 }")
+    List<Content> findPublishedProfileFeedOldestByAuthorId(UUID userId, Pageable pageable);
+
     List<Content> findByKategoriIgnoreCaseOrderByCreatedAtDesc(String kategori);
 
     List<Content> findByKategoriIgnoreCaseOrderByCreatedAtDesc(String kategori, Pageable pageable);
@@ -88,6 +106,6 @@ public interface ContentRepository extends MongoRepository<Content, UUID> {
     @Query(value = "{ '$or': [ { 'user.userID': { '$in': ?0 } }, { 'kategori': { '$in': ?1 } } ] }", sort = "{ 'createdAt': -1 }")
     List<Content> findFollowingFeed(Collection<UUID> userIds, Collection<String> categories, Pageable pageable);
 
-    @Query(value = "{ '$and': [ { '$or': [ { 'status': 'PUBLISHED' }, { 'status': null } ] }, { '$or': [ { 'head': { $regex: ?0, $options: 'i' } }, { 'subtitle': { $regex: ?0, $options: 'i' } }, { 'kategori': { $regex: ?0, $options: 'i' } }, { 'paragrafs': { $regex: ?0, $options: 'i' } } ] } ] }", fields = "{ 'images.data': 0, 'user.photo': 0 }")
+    @Query(value = "{ '$and': [ { '$or': [ { 'status': 'PUBLISHED' }, { 'status': null } ] }, { '$text': { '$search': ?0 } } ] }", fields = "{ 'images.data': 0, 'user.photo': 0 }")
     List<Content> searchByHeadline(String query, Pageable pageable);
 }

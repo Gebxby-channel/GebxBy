@@ -185,6 +185,7 @@ export interface CommentPagePayload {
   page: number;
   limit: number;
   hasMore: boolean;
+  truncated?: boolean;
 }
 
 export interface LeaderboardEntry {

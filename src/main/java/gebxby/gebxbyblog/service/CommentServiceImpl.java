@@ -33,6 +33,8 @@ public class CommentServiceImpl implements CommentService {
     private static final Duration RATE_LIMIT_WINDOW = Duration.ofSeconds(30);
     private static final Duration DUPLICATE_WINDOW = Duration.ofSeconds(10);
     private static final int MAX_PAGE_LIMIT = 50;
+    private static final int MAX_THREAD_DEPTH = 12;
+    private static final int MAX_THREAD_NODES = 1_000;
     private static final String STATUS_PUBLISHED = "PUBLISHED";
 
     private final CommentRepository commentRepository;
@@ -79,9 +81,7 @@ public class CommentServiceImpl implements CommentService {
 
     @Override
     public List<CommentResponse> findThread(UUID contentId) {
-        requirePublishedContent(contentId);
-        List<Comment> comments = commentRepository.findByContentIdOrderByCreatedAtAsc(contentId);
-        return buildReplies(comments, null);
+        return findThreadPage(contentId, 0, MAX_PAGE_LIMIT).items();
     }
 
     @Override
@@ -97,15 +97,25 @@ public class CommentServiceImpl implements CommentService {
         List<Comment> limitedRoots = roots.stream().limit(pageSize).toList();
         List<Comment> threadSlice = new ArrayList<>(limitedRoots);
         List<UUID> frontier = limitedRoots.stream().map(Comment::getId).toList();
-        while (!frontier.isEmpty()) {
-            List<Comment> children = commentRepository.findByContentIdAndParentIdInOrderByCreatedAtAsc(contentId, frontier);
+        boolean truncated = false;
+        int depth = 0;
+        while (!frontier.isEmpty() && depth < MAX_THREAD_DEPTH && threadSlice.size() < MAX_THREAD_NODES) {
+            int remaining = MAX_THREAD_NODES - threadSlice.size();
+            List<Comment> children = commentRepository.findByContentIdAndParentIdInOrderByCreatedAtAsc(
+                    contentId, frontier, PageRequest.of(0, remaining + 1));
             if (children.isEmpty()) {
                 break;
             }
+            if (children.size() > remaining) {
+                truncated = true;
+                children = children.subList(0, remaining);
+            }
             threadSlice.addAll(children);
             frontier = children.stream().map(Comment::getId).toList();
+            depth++;
         }
-        return new CommentPageResponse(buildReplies(threadSlice, null), pageNumber, pageSize, hasMore);
+        if (!frontier.isEmpty() && (depth >= MAX_THREAD_DEPTH || threadSlice.size() >= MAX_THREAD_NODES)) truncated = true;
+        return new CommentPageResponse(buildReplies(threadSlice, null, 0), pageNumber, pageSize, hasMore, truncated);
     }
 
     @Override
@@ -186,11 +196,12 @@ public class CommentServiceImpl implements CommentService {
         }
     }
 
-    private List<CommentResponse> buildReplies(List<Comment> comments, UUID parentId) {
+    private List<CommentResponse> buildReplies(List<Comment> comments, UUID parentId, int depth) {
         return comments.stream()
                 .filter(comment -> parentId == null ? comment.getParentId() == null : parentId.equals(comment.getParentId()))
                 .sorted(Comparator.comparing(Comment::getCreatedAt))
-                .map(comment -> toResponse(comment, buildReplies(comments, comment.getId())))
+                .map(comment -> toResponse(comment, depth >= MAX_THREAD_DEPTH
+                        ? List.of() : buildReplies(comments, comment.getId(), depth + 1)))
                 .toList();
     }
 

@@ -10,9 +10,11 @@ const API_BASE_URL = normalizeBaseUrl(
   'https://federal-wasp-gebxby-18a594b4.koyeb.app',
 );
 const DIST_DIR = path.resolve('dist');
-const FEED_LIMIT = clampNumber(process.env.SITEMAP_FEED_LIMIT, 1, 50, 20);
-const MAX_PAGES = clampNumber(process.env.SITEMAP_MAX_PAGES, 1, 100, 25);
+const FEED_LIMIT = clampNumber(process.env.SITEMAP_FEED_LIMIT, 1, 50, 50);
+const MAX_ARTICLES = clampNumber(process.env.SITEMAP_MAX_ARTICLES, 1, 50_000, 50_000);
+const MAX_PAGES = clampNumber(process.env.SITEMAP_MAX_PAGES, 1, 1_000, Math.ceil(MAX_ARTICLES / FEED_LIMIT));
 const REQUEST_TIMEOUT_MS = clampNumber(process.env.SITEMAP_REQUEST_TIMEOUT_MS, 3_000, 60_000, 25_000);
+const FETCH_RETRIES = clampNumber(process.env.SITEMAP_FETCH_RETRIES, 0, 5, 3);
 
 const STATIC_URLS = [
   { loc: SITE_URL, changefreq: 'daily', priority: '1.0' },
@@ -43,26 +45,47 @@ async function fetchPublishedArticles() {
 
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const url = `${API_BASE_URL}/content/feed-page?mode=all&page=${page}&limit=${FEED_LIMIT}`;
-    const payload = await fetchJson(url).catch((error) => {
-      console.warn(`SEO sitemap fetch failed for page ${page}: ${error.message}`);
-      return null;
-    });
+    const payload = await fetchJsonWithRetry(url, page);
+    if (!Array.isArray(payload?.items)) {
+      throw new Error(`SEO sitemap API returned an invalid page payload for page ${page}.`);
+    }
 
-    const items = Array.isArray(payload?.items) ? payload.items : [];
+    const items = payload.items;
     for (const item of items) {
       if (!item?.idContent || seen.has(item.idContent) || item.status === 'DRAFT') {
         continue;
       }
       seen.add(item.idContent);
       articles.push(item);
+      if (articles.length >= MAX_ARTICLES) break;
     }
 
-    if (!payload?.hasMore || items.length === 0) {
+    if (articles.length >= MAX_ARTICLES || !payload.hasMore) {
       break;
+    }
+    if (items.length === 0) {
+      throw new Error(`SEO sitemap API reported more pages after an empty page ${page}.`);
     }
   }
 
   return articles;
+}
+
+async function fetchJsonWithRetry(url, page) {
+  let lastError;
+  for (let attempt = 0; attempt <= FETCH_RETRIES; attempt += 1) {
+    try {
+      return await fetchJson(url);
+    } catch (error) {
+      lastError = error;
+      const transient = error.status === undefined || error.status === 429 || error.status >= 500;
+      if (!transient || attempt === FETCH_RETRIES) break;
+      const delayMs = Math.min(8_000, 500 * (2 ** attempt));
+      console.warn(`SEO sitemap page ${page} request failed (${error.message}); retry ${attempt + 1}/${FETCH_RETRIES} in ${delayMs}ms.`);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+  throw new Error(`SEO sitemap fetch failed for page ${page}: ${lastError?.message ?? 'unknown error'}`);
 }
 
 async function fetchJson(url) {
@@ -76,7 +99,9 @@ async function fetchJson(url) {
       signal: controller.signal,
     });
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
+      const error = new Error(`HTTP ${response.status}`);
+      error.status = response.status;
+      throw error;
     }
     return await response.json();
   } finally {

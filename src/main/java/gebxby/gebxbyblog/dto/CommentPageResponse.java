@@ -6,6 +6,7 @@ public record CommentPageResponse(
         List<CommentResponse> items,
         int page,
         int limit,
-        boolean hasMore
+        boolean hasMore,
+        boolean truncated
 ) {
 }

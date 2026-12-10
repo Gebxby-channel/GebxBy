@@ -67,6 +67,7 @@ export default function ReadPage({ user }: { user: CurrentUser | null }) {
         staleTime: 10_000,
         refetchInterval: 60_000,
     });
+    const commentsTruncated = commentsQuery.data?.pages.some((page) => page.truncated) ?? false;
     const statsQuery = useQuery({
         queryKey: ['content-stats', id],
         enabled: Boolean(id),
@@ -449,6 +450,7 @@ export default function ReadPage({ user }: { user: CurrentUser | null }) {
                     </div>
 
                     <div className="space-y-4">
+                        {commentsTruncated && <p className="m-0 border border-[#6b4d18] bg-[#211a0b] px-4 py-3 text-xs leading-5 text-[#e7c878]">Utas ini sangat panjang. Sebagian balasan yang lebih dalam tidak dimuat agar halaman tetap ringan.</p>}
                         {comments.length === 0 ? (
                             <div className="border border-dashed border-[#2a2a2a] py-12 text-center font-mono text-xs uppercase tracking-widest text-[#444]">
                                 Belum ada komentar.

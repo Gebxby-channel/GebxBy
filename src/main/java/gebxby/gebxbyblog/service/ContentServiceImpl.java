@@ -32,6 +32,7 @@ import gebxby.gebxbyblog.dto.ContentImageRequest;
 import gebxby.gebxbyblog.dto.ContentRequest;
 import gebxby.gebxbyblog.dto.ContentResponse;
 import gebxby.gebxbyblog.dto.ContentStatsResponse;
+import gebxby.gebxbyblog.dto.ContentProfileStatsResponse;
 import gebxby.gebxbyblog.dto.FeedResponse;
 import gebxby.gebxbyblog.dto.VoteBatchResponse;
 import gebxby.gebxbyblog.model.Content;
@@ -248,6 +249,19 @@ public class ContentServiceImpl implements ContentService {
     @Override
     public FeedResponse profileFeedPage(UUID authorId, int page, int limit, User viewer) {
         return feedService.profileFeedPage(authorId, page, limit, viewer);
+    }
+
+    @Override
+    public FeedResponse profileFeedPage(UUID authorId, int page, int limit, String sort, User viewer) {
+        return feedService.profileFeedPage(authorId, page, limit, sort, viewer);
+    }
+
+    @Override
+    public ContentProfileStatsResponse getProfileStats(UUID authorId) {
+        ContentProfileStatsResponse stats = contentRepository.summarizePublishedProfile(authorId);
+        long drafts = contentRepository.countDraftsByAuthor(authorId);
+        if (stats == null) return new ContentProfileStatsResponse(0, drafts, 0, 0, 0);
+        return new ContentProfileStatsResponse(stats.writings(), drafts, stats.up(), stats.comments(), stats.views());
     }
 
     @Override

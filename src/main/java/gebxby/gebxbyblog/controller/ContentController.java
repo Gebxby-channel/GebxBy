@@ -8,6 +8,7 @@ import gebxby.gebxbyblog.dto.ContentImageRequest;
 import gebxby.gebxbyblog.dto.ContentRequest;
 import gebxby.gebxbyblog.dto.ContentResponse;
 import gebxby.gebxbyblog.dto.ContentStatsResponse;
+import gebxby.gebxbyblog.dto.ContentProfileStatsResponse;
 import gebxby.gebxbyblog.dto.FeedResponse;
 import gebxby.gebxbyblog.dto.VoteRequest;
 import gebxby.gebxbyblog.dto.VoteBatchRequest;
@@ -145,8 +146,16 @@ public class ContentController {
             @PathVariable UUID userId,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "limit", defaultValue = "3") int limit,
+            @RequestParam(value = "sort", defaultValue = "newest") String sort,
             @AuthenticationPrincipal OAuth2User principal) {
-        return ResponseEntity.ok(contentService.profileFeedPage(userId, page, limit, optionalUser(principal)));
+        return ResponseEntity.ok(contentService.profileFeedPage(userId, page, limit, sort, optionalUser(principal)));
+    }
+
+    @GetMapping("/my/profile-stats")
+    public ResponseEntity<ContentProfileStatsResponse> getMyProfileStats(
+            @AuthenticationPrincipal OAuth2User principal) {
+        User currentUser = userService.getCurrentUser(principal);
+        return ResponseEntity.ok(contentService.getProfileStats(currentUser.getUserID()));
     }
 
     @GetMapping("/{id}")

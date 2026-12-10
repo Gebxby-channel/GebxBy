@@ -15,6 +15,7 @@ import gebxby.gebxbyblog.repository.FollowRepository;
 import gebxby.gebxbyblog.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -130,12 +131,22 @@ public class ContentFeedService {
     }
 
     public FeedResponse profileFeedPage(UUID authorId, int page, int limit, User viewer) {
+        return profileFeedPage(authorId, page, limit, "newest", viewer);
+    }
+
+    public FeedResponse profileFeedPage(UUID authorId, int page, int limit, String sort, User viewer) {
         int pageSize = Math.max(1, Math.min(limit <= 0 ? 3 : limit, 20));
         int pageNumber = Math.max(0, page);
         boolean canSeeDrafts = viewer != null && (viewer.isAdmin() || authorId.equals(viewer.getUserID()));
+        boolean oldestFirst = "oldest".equalsIgnoreCase(sort);
+        Pageable pageable = PageRequest.of(pageNumber, pageSize + 1);
         List<Content> contents = canSeeDrafts
-                ? contentRepository.findProfileFeedByAuthorId(authorId, PageRequest.of(pageNumber, pageSize + 1))
-                : contentRepository.findPublishedProfileFeedByAuthorId(authorId, PageRequest.of(pageNumber, pageSize + 1));
+                ? oldestFirst
+                    ? contentRepository.findProfileFeedOldestByAuthorId(authorId, pageable)
+                    : contentRepository.findProfileFeedByAuthorId(authorId, pageable)
+                : oldestFirst
+                    ? contentRepository.findPublishedProfileFeedOldestByAuthorId(authorId, pageable)
+                    : contentRepository.findPublishedProfileFeedByAuthorId(authorId, pageable);
         boolean hasMore = contents.size() > pageSize;
         List<Content> pageContents = contents.stream()
                 .limit(pageSize)
@@ -247,41 +258,11 @@ public class ContentFeedService {
     }
 
     private List<Content> trendingFeed(int page, int limit) {
-        int needed = (page + 1) * limit;
-        LocalDateTime recentWindow = LocalDateTime.now().minusDays(14);
-        int poolSize = Math.min(RECOMMENDATION_POOL_SIZE, Math.max(needed * 4, needed));
-        List<Content> recent = contentRepository.findByCreatedAtGreaterThanEqualOrderByUpCountDescCreatedAtDesc(
-                recentWindow,
-                PageRequest.of(0, poolSize)
-        );
-        if (recent.isEmpty()) {
-            recent = contentRepository.findAllByOrderByCreatedAtDesc(PageRequest.of(0, poolSize));
-        }
-        return recent.stream()
-                .filter(this::isPublished)
-                .sorted(Comparator.comparingDouble(this::trendingScore).reversed())
-                .skip((long) page * limit)
-                .limit(limit)
-                .toList();
+        return trendingFeedPage(page, limit);
     }
 
     private List<Content> recommendedFeed(User viewer, int page, int limit) {
-        if (viewer == null || viewer.getUserID() == null) {
-            return trendingFeed(page, limit);
-        }
-
-        RecommendationProfile profile = buildRecommendationProfile(viewer);
-        if (profile.isEmpty()) {
-            return trendingFeed(page, limit);
-        }
-
-        List<Content> pool = contentRepository.findAllByOrderByCreatedAtDesc(PageRequest.of(0, RECOMMENDATION_POOL_SIZE));
-        return pool.stream()
-                .filter(this::isPublished)
-                .sorted(Comparator.comparingDouble((Content content) -> recommendationScore(content, profile)).reversed())
-                .skip((long) page * limit)
-                .limit(limit)
-                .toList();
+        return recommendedFeedPage(viewer, page, limit);
     }
 
     private List<Content> followingFeed(User viewer, int page, int limit) {

@@ -13,6 +13,7 @@ import gebxby.gebxbyblog.dto.ContentImageRequest;
 import gebxby.gebxbyblog.dto.ContentRequest;
 import gebxby.gebxbyblog.dto.ContentResponse;
 import gebxby.gebxbyblog.dto.ContentStatsResponse;
+import gebxby.gebxbyblog.dto.ContentProfileStatsResponse;
 import gebxby.gebxbyblog.dto.FeedResponse;
 import gebxby.gebxbyblog.dto.VoteBatchResponse;
 import gebxby.gebxbyblog.model.User;
@@ -33,6 +34,12 @@ public interface ContentService {
     }
     FeedResponse feedPage(String mode, String category, int page, int limit, String sort, User viewer);
     FeedResponse profileFeedPage(UUID authorId, int page, int limit, User viewer);
+    default FeedResponse profileFeedPage(UUID authorId, int page, int limit, String sort, User viewer) {
+        return profileFeedPage(authorId, page, limit, viewer);
+    }
+    default ContentProfileStatsResponse getProfileStats(UUID authorId) {
+        return new ContentProfileStatsResponse(0, 0, 0, 0, 0);
+    }
     List<ContentResponse> findByCategory(String category, User viewer);
     List<ContentResponse> findByAuthor(UUID userId, User viewer);
     ContentResponse findContentById(UUID id, User viewer, boolean incrementView);

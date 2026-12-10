@@ -7,7 +7,7 @@ import logo from '../assets/S.T.A.R.S._logo.webp';
 import { getCategoryColor, getCategoryLabel, isThreadCategory } from '../utils/categoryColors';
 import { profilePathForUser } from '../utils/profilePath';
 import { stripHtml } from '../utils/sanitize';
-import type { Badge, ContentItem, CurrentUser, ProfileCardItem, PublicUser } from '../types/forum';
+import type { Badge, ContentItem, CurrentUser, FeedPayload, ProfileCardItem, PublicUser } from '../types/forum';
 import BadgeStrip from '../components/BadgeStrip';
 import { useFeedback } from '../components/feedback';
 import { formatIndonesiaDate } from '../utils/time';
@@ -18,6 +18,10 @@ import { LazyRenderList } from '../components/LazyRender';
 export default function ProfilePage({ user, setUser }: { user: CurrentUser; setUser: (user: CurrentUser) => void }) {
     const feedback = useFeedback();
     const [contents, setContents] = useState<ContentItem[]>([]);
+    const [profileStats, setProfileStats] = useState({ writings: 0, drafts: 0, up: 0, comments: 0, views: 0 });
+    const [contentsHasMore, setContentsHasMore] = useState(false);
+    const [loadingContents, setLoadingContents] = useState(false);
+    const [loadedSections, setLoadedSections] = useState<Record<string, boolean>>({});
     const [bookmarks, setBookmarks] = useState<ContentItem[]>([]);
     const [following, setFollowing] = useState<PublicUser[]>([]);
     const [followers, setFollowers] = useState<PublicUser[]>([]);
@@ -40,15 +44,6 @@ export default function ProfilePage({ user, setUser }: { user: CurrentUser; setU
 
     const navigate = useNavigate();
     const defaultAvatar = `https://ui-avatars.com/api/?background=1a3a63&color=fff&name=${encodeURIComponent(user.name || 'User')}`;
-    const publishedContents = contents.filter(item => item.status !== 'DRAFT');
-    const draftContents = contents.filter(item => item.status === 'DRAFT');
-    const profileStats = {
-        writings: publishedContents.length,
-        drafts: draftContents.length,
-        up: contents.reduce((sum, item) => sum + (item.upCount || 0), 0),
-        comments: contents.reduce((sum, item) => sum + (item.commentCount || 0), 0),
-        views: contents.reduce((sum, item) => sum + (item.viewCount || 0), 0),
-    };
     const availableProfileCards = user.profileCards?.length ? user.profileCards : [
         { id: 'DEFAULT:STARS', code: 'DEFAULT:STARS', name: 'S.T.A.R.S. Archive Card', orientation: 'HORIZONTAL', layout: defaultCardLayout(), custom: false, template: false },
     ];
@@ -68,20 +63,37 @@ export default function ProfilePage({ user, setUser }: { user: CurrentUser; setU
         ? { ...selectedProfileCard, displayName: canCustomizeSelectedCard ? cardDisplayName : selectedProfileCard.displayName, displayPhoto: canCustomizeSelectedCard ? cardDisplayPhoto : selectedProfileCard.displayPhoto }
         : undefined;
 
-    const fetchMyContents = useCallback(async (force = false, signal?: AbortSignal) => {
-        const data = await cachedGet<ContentItem[]>(`/content/by-user/${user.userID}`, { signal }, {
+    const fetchMyContents = useCallback(async (force = false, signal?: AbortSignal, page = 0, append = false) => {
+        setLoadingContents(true);
+        try {
+        const data = await cachedGet<FeedPayload>(`/content/by-user/${user.userID}/page`, { signal, params: { page, limit: 12, sort: sortOrder } }, {
             ttlMs: 60_000,
             scope: user.userID,
             force,
         });
-        const myData = (Array.isArray(data) ? data : [])
+        const myData = (Array.isArray(data.items) ? data.items : [])
             .sort((a, b) => {
                 const dateA = new Date(a.createdAt || 0).getTime();
                 const dateB = new Date(b.createdAt || 0).getTime();
                 return sortOrder === 'newest' ? dateB - dateA : dateA - dateB;
             });
-        setContents(myData);
+        setContents(current => append
+            ? [...current, ...myData.filter(item => !current.some(existing => existing.idContent === item.idContent))]
+            : myData);
+        setContentsHasMore(data.hasMore);
+        } finally {
+            setLoadingContents(false);
+        }
     }, [sortOrder, user.userID]);
+
+    const fetchProfileStats = useCallback(async (force = false, signal?: AbortSignal) => {
+        const data = await cachedGet<typeof profileStats>('/content/my/profile-stats', { signal }, {
+            ttlMs: 60_000,
+            scope: user.userID,
+            force,
+        });
+        setProfileStats(data);
+    }, [user.userID]);
 
     const fetchBookmarks = useCallback(async (force = false, signal?: AbortSignal) => {
         const data = await cachedGet<ContentItem[]>('/api/user/bookmarks', { signal }, {
@@ -112,21 +124,28 @@ export default function ProfilePage({ user, setUser }: { user: CurrentUser; setU
 
     useEffect(() => {
         const controller = new AbortController();
-        void Promise.all([
-            fetchMyContents(false, controller.signal),
-            fetchBookmarks(false, controller.signal),
-            fetchFollowing(false, controller.signal),
-            fetchFollowers(false, controller.signal),
-        ]).catch((error) => {
-            if (!isRequestCanceled(error)) {
-                setContents([]);
-                setBookmarks([]);
-                setFollowing([]);
-                setFollowers([]);
-            }
-        });
+        void fetchProfileStats(false, controller.signal).catch(error => { if (!isRequestCanceled(error)) feedback.toast('Statistik profil gagal dimuat.', 'error'); });
         return () => controller.abort();
-    }, [fetchBookmarks, fetchFollowers, fetchFollowing, fetchMyContents]);
+    }, [fetchProfileStats, feedback]);
+
+    useEffect(() => {
+        if (profileTab === 'about' || profileTab === 'writings' || profileTab === 'badges' || profileTab === 'settings' || loadedSections[profileTab]) return;
+        const controller = new AbortController();
+        const load = profileTab === 'bookmarks' ? fetchBookmarks
+            : profileTab === 'following' ? fetchFollowing
+                : fetchFollowers;
+        void load(false, controller.signal)
+            .then(() => setLoadedSections(current => ({ ...current, [profileTab]: true })))
+            .catch(error => { if (!isRequestCanceled(error)) feedback.toast(`Data ${profileTab} gagal dimuat.`, 'error'); });
+        return () => controller.abort();
+    }, [feedback, fetchBookmarks, fetchFollowers, fetchFollowing, loadedSections, profileTab]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        setContents([]);
+        void fetchMyContents(true, controller.signal).catch(error => { if (!isRequestCanceled(error)) feedback.toast('Tulisan profil gagal dimuat.', 'error'); });
+        return () => controller.abort();
+    }, [feedback, fetchMyContents]);
 
     useEffect(() => {
         setName(user.name || '');
@@ -265,6 +284,7 @@ export default function ProfilePage({ user, setUser }: { user: CurrentUser; setU
         await api.delete(`/content/${idContent}`);
         invalidateContentCaches(user.userID, idContent);
         await fetchMyContents(true);
+        await fetchProfileStats(true);
         feedback.toast('Arsip berhasil dihapus.', 'success');
     };
 
@@ -291,6 +311,7 @@ export default function ProfilePage({ user, setUser }: { user: CurrentUser; setU
                 ...current.filter(existing => existing.idContent !== item.idContent && existing.idContent !== response.data.idContent),
             ]);
             await fetchMyContents(true);
+            await fetchProfileStats(true);
             feedback.toast('Draft berhasil dipublish.', 'success');
         } catch {
             feedback.toast('Draft gagal dipublish.', 'error');
@@ -357,7 +378,7 @@ export default function ProfilePage({ user, setUser }: { user: CurrentUser; setU
                     {/* NAVIGATION TABS KAPSUL (Mirip IDLIX/Streaming Dashboard) */}
                     <div className="mt-10 flex flex-wrap items-center gap-2 border-t border-[#222] pt-6">
                         <TabButton active={profileTab === 'about'} label="Profil" onClick={() => setProfileTab('about')} />
-                        <TabButton active={profileTab === 'writings'} label="Writings" icon={<FileText size={13} />} count={publishedContents.length} onClick={() => setProfileTab('writings')} />
+                        <TabButton active={profileTab === 'writings'} label="Writings" icon={<FileText size={13} />} count={profileStats.writings} onClick={() => setProfileTab('writings')} />
                         <TabButton active={profileTab === 'bookmarks'} label="Bookmarks" icon={<Bookmark size={13} />} count={bookmarks.length} onClick={() => setProfileTab('bookmarks')} />
                         <TabButton active={profileTab === 'following'} label="Following" icon={<Users size={13} />} count={following.length} onClick={() => setProfileTab('following')} />
                         <TabButton active={profileTab === 'followers'} label="Followers" icon={<UserCheck size={13} />} count={followers.length} onClick={() => setProfileTab('followers')} />
@@ -458,24 +479,33 @@ export default function ProfilePage({ user, setUser }: { user: CurrentUser; setU
                         <div className="grid gap-6">
                             {profileTab === 'about' ? (
                                 <AboutPanel stats={profileStats} user={user} recent={contents.slice(0, 4)} />
+                            ) : profileTab === 'writings' && contents.length === 0 && loadingContents ? (
+                                <div className="border border-dashed border-[#222] py-20 text-center text-[#777]">[ LOADING ARCHIVES ]</div>
                             ) : profileTab === 'writings' && contents.length === 0 ? (
                                 <div className="border border-dashed border-[#222] py-20 text-center text-[#555]">[ NO DATA RECORDED IN THIS SECTOR ]</div>
                             ) : profileTab === 'writings' ? (
-                                <LazyRenderList
-                                    items={contents}
-                                    getKey={(item) => item.idContent}
-                                    estimateSize={190}
-                                    className="grid gap-6"
-                                    renderItem={(item) => (
-                                        <ArchiveItem
-                                            item={item}
-                                            publishing={publishingDraftId === item.idContent}
-                                            onPublish={() => void handlePublishDraft(item)}
-                                            onEdit={() => navigate(`/write?edit=${item.idContent}`)}
-                                            onDelete={() => void handleDelete(item.idContent)}
-                                        />
+                                <>
+                                    <LazyRenderList
+                                        items={contents}
+                                        getKey={(item) => item.idContent}
+                                        estimateSize={190}
+                                        className="grid gap-6"
+                                        renderItem={(item) => (
+                                            <ArchiveItem
+                                                item={item}
+                                                publishing={publishingDraftId === item.idContent}
+                                                onPublish={() => void handlePublishDraft(item)}
+                                                onEdit={() => navigate(`/write?edit=${item.idContent}`)}
+                                                onDelete={() => void handleDelete(item.idContent)}
+                                            />
+                                        )}
+                                    />
+                                    {contentsHasMore && (
+                                        <button type="button" disabled={loadingContents} onClick={() => void fetchMyContents(false, undefined, Math.floor(contents.length / 12), true)} className="mx-auto border border-[#333] px-6 py-3 font-mono text-[10px] font-black uppercase tracking-widest text-[#aaa] hover:border-[#ff1744] hover:text-white disabled:opacity-50">
+                                            {loadingContents ? 'Loading…' : 'Load More'}
+                                        </button>
                                     )}
-                                />
+                                </>
                             ) : profileTab === 'badges' ? (
                                 <BadgesPanel badges={user.badges ?? []} onOpen={setSelectedBadge} />
                             ) : profileTab === 'bookmarks' && bookmarks.length === 0 ? (
@@ -897,6 +927,7 @@ function invalidateContentCaches(userId: string, contentId?: string) {
     invalidateApiCache('/content/latest');
     invalidateApiCache('/content/categories');
     invalidateApiCache('/content/analytics');
+    invalidateApiCache('/content/my/profile-stats');
     if (contentId) invalidateApiCache(`/content/${contentId}`);
 }
 

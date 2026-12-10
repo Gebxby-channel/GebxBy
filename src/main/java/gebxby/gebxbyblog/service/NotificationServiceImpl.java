@@ -121,18 +121,7 @@ public class NotificationServiceImpl implements NotificationService {
     public void markAllRead(User user) {
         userService.ensureActive(user);
         LocalDateTime now = LocalDateTime.now();
-        List<Notification> notifications = notificationRepository
-                .findByRecipientUserIdAndExpiresAtAfterOrderByCreatedAtDesc(user.getUserID(), now, PageRequest.of(0, MAX_LIMIT));
-        List<Notification> unreadNotifications = notifications.stream()
-                .filter(notification -> !notification.isRead())
-                .toList();
-        unreadNotifications.forEach(notification -> {
-            notification.setRead(true);
-            notification.setReadAt(now);
-        });
-        if (!unreadNotifications.isEmpty()) {
-            notificationRepository.saveAll(unreadNotifications);
-        }
+        notificationRepository.markAllUnreadAsRead(user.getUserID(), now);
         realtimeGateway.notificationsRead(user.getUserID(), unreadCount(user.getUserID()));
     }
 

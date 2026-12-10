@@ -21,6 +21,8 @@ public interface CommentRepository extends MongoRepository<Comment, UUID> {
 
     List<Comment> findByContentIdAndParentIdInOrderByCreatedAtAsc(UUID contentId, List<UUID> parentIds);
 
+    List<Comment> findByContentIdAndParentIdInOrderByCreatedAtAsc(UUID contentId, List<UUID> parentIds, Pageable pageable);
+
     Optional<Comment> findByIdAndContentId(UUID id, UUID contentId);
 
     @Query("{ 'contentId': ?0, 'parentId': ?1, 'user.userID': ?2, 'body': ?3, 'deleted': false, 'createdAt': { $gte: ?4 } }")

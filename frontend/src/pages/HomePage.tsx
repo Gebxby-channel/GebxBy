@@ -20,8 +20,8 @@ export default function HomePage({ user }: { user: CurrentUser | null }) {
     const [selectedCategory, setSelectedCategory] = useState('General');
     const [sortOrder, setSortOrder] = useState<'newest' | 'oldest' | 'popular'>('newest');
     const feedQueryKey = useMemo(
-        () => ['feed-page', user?.userID ?? 'guest', feedMode, feedMode === 'category' ? selectedCategory : 'all'],
-        [feedMode, selectedCategory, user?.userID],
+        () => ['feed-page', user?.userID ?? 'guest', feedMode, feedMode === 'category' ? selectedCategory : 'all', sortOrder],
+        [feedMode, selectedCategory, sortOrder, user?.userID],
     );
     const feedQuery = useInfiniteQuery({
         queryKey: feedQueryKey,
@@ -32,6 +32,7 @@ export default function HomePage({ user }: { user: CurrentUser | null }) {
                 params: {
                     mode: feedMode,
                     category: feedMode === 'category' ? selectedCategory : undefined,
+                    sort: sortOrder,
                     page: pageParam,
                     limit: 5,
                 },
@@ -45,7 +46,6 @@ export default function HomePage({ user }: { user: CurrentUser | null }) {
         refetchOnMount: true,
     });
     const articles = useMemo(() => mergePages(feedQuery.data?.pages ?? []), [feedQuery.data?.pages]);
-    const sortedArticles = useMemo(() => sortArticles(articles, sortOrder), [articles, sortOrder]);
 
     const announcementQuery = useQuery({
         queryKey: ['announcement', 'latest'],
@@ -130,18 +130,18 @@ export default function HomePage({ user }: { user: CurrentUser | null }) {
                             <select aria-label="Urutkan tulisan" value={sortOrder} onChange={(event) => setSortOrder(event.target.value as 'newest' | 'oldest' | 'popular')} className="rounded-full border border-[#333] bg-[#111] px-3 py-2 text-xs text-[#ff1744] outline-none"><option value="newest">Terbaru</option><option value="oldest">Terlama</option><option value="popular">Terpopuler</option></select>
                         </div>
                     </div>
-                    {feedQuery.isLoading ? <FeedSkeleton /> : sortedArticles.length === 0 ? (
+                    {feedQuery.isLoading ? <FeedSkeleton /> : articles.length === 0 ? (
                         <div className="min-h-[320px] border border-dashed border-[#222] py-32 text-center text-sm text-[#666]">Belum ada tulisan untuk ditampilkan.</div>
                     ) : (
                         <div className="flex min-h-[500px] flex-col">
-                            <LazyRenderList items={sortedArticles} getKey={(art) => art.idContent} estimateSize={260} className="flex flex-col" renderItem={(art) => <ContentCard art={art} user={user} />} />
+                            <LazyRenderList items={articles} getKey={(art) => art.idContent} estimateSize={260} className="flex flex-col" renderItem={(art) => <ContentCard art={art} user={user} />} />
                             {feedQuery.hasNextPage && <button type="button" onClick={() => void feedQuery.fetchNextPage()} disabled={feedQuery.isFetchingNextPage} className="mt-6 self-center rounded-full border border-[#333] px-6 py-3 text-sm font-bold text-[#aaa] hover:border-[#ff1744] hover:text-white disabled:opacity-50">{feedQuery.isFetchingNextPage ? 'Memuat…' : 'Muat tulisan lainnya'}</button>}
                         </div>
                     )}
                 </section>
                 <aside className="grid gap-4 lg:sticky lg:top-6">
                     <AnalyticsCard analytics={analyticsQuery.data} onOpen={() => navigate('/analytics')} />
-                    <WhatsHappeningCard analytics={analyticsQuery.data} articles={sortedArticles} onOpen={(id) => navigate(`/read/${id}`)} />
+                    <WhatsHappeningCard analytics={analyticsQuery.data} articles={articles} onOpen={(id) => navigate(`/read/${id}`)} />
                     <AnnouncementCard announcement={announcement} loading={announcementQuery.isLoading} user={user} onAdmin={() => { if (announcement) { const path = profilePathForUser(announcement.adminUserId, user?.userID); if (path) navigate(path); } }} />
                 </aside>
             </div>
@@ -189,17 +189,6 @@ function FeedButton({ active, label, onClick }: { active: boolean; label: string
             {label}
         </button>
     );
-}
-
-function sortArticles(articles: ContentItem[], sortOrder: 'newest' | 'oldest' | 'popular') {
-    return [...articles].sort((a, b) => {
-        if (sortOrder === 'popular') {
-            return b.upCount - a.upCount || b.viewCount - a.viewCount;
-        }
-        const dateA = new Date(a.createdAt || 0).getTime();
-        const dateB = new Date(b.createdAt || 0).getTime();
-        return sortOrder === 'newest' ? dateB - dateA : dateA - dateB;
-    });
 }
 
 function isAnnouncement(value: AnnouncementItem | '' | null | undefined): value is AnnouncementItem {

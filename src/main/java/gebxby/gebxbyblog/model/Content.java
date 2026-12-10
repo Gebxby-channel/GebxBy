@@ -5,6 +5,7 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.index.CompoundIndexes;
 import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.index.TextIndexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.util.ArrayList;
@@ -25,14 +26,16 @@ public class Content {
     @Id
     private UUID idContent;
 
-    @Indexed
+    @TextIndexed(weight = 10)
     private String head;
+    @TextIndexed(weight = 5)
     private String subtitle;
+    @TextIndexed(weight = 1)
     private String paragrafs;
     private List<ContentImage> images = new ArrayList<>();
     private User user;
 
-    @Indexed
+    @TextIndexed(weight = 2)
     private String kategori;
 
     @Indexed

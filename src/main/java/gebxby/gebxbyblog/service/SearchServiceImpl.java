@@ -75,7 +75,7 @@ public class SearchServiceImpl implements SearchService {
     }
 
     private List<SearchContentResult> searchContents(String query, int size) {
-        return contentRepository.searchByHeadline(regexContains(query), PageRequest.of(0, fetchSize(size))).stream()
+        return contentRepository.searchByHeadline(textSearchPhrase(query), PageRequest.of(0, fetchSize(size))).stream()
                 .filter(this::isPublished)
                 .sorted(Comparator
                         .comparingInt((Content content) -> contentRank(content, query))
@@ -181,6 +181,10 @@ public class SearchServiceImpl implements SearchService {
 
     private String regexContains(String query) {
         return ".*" + Pattern.quote(query) + ".*";
+    }
+
+    private String textSearchPhrase(String query) {
+        return "\"" + query.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
     private int fetchSize(int size) {
