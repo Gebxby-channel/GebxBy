@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { Edit2, ImagePlus } from 'lucide-react';
 import api, { cachedGet, invalidateApiCache, isRequestCanceled } from '../lib/api';
 import type { ContentItem, CurrentUser, FeedPayload, UserRelationsPreviewPayload } from '../types/forum';
+import type { ProfileCardItem } from '../types/forum';
 import ContentCard from '../components/ContentCard';
 import ProfileCardRenderer from '../components/ProfileCardRenderer';
 import ProfileOverviewHeader from '../components/ProfileOverviewHeader';
+import ProfileRelationsDialog, { type ProfileRelationTab } from '../components/ProfileRelationsDialog';
 import { useFeedback } from '../components/feedback';
 import { Modal, Button as UiButton } from '../components/ui';
 import logo from '../assets/S.T.A.R.S._logo.webp';
@@ -27,6 +29,14 @@ export default function ProfilePage({ user, setUser }: { user: CurrentUser; setU
   const [name, setName] = useState(user.name || '');
   const [username, setUsername] = useState(user.username || '');
   const [picture, setPicture] = useState(user.picture || '');
+  const [relationsTab, setRelationsTab] = useState<ProfileRelationTab | null>(null);
+  const [profileCards, setProfileCards] = useState<ProfileCardItem[]>([]);
+  const [cardId, setCardId] = useState(user.activeProfileCard?.id || 'DEFAULT:STARS');
+  const [cardName, setCardName] = useState(user.activeProfileCard?.displayName || user.name || '');
+  const [cardPhoto, setCardPhoto] = useState(user.activeProfileCard?.displayPhoto || user.picture || '');
+  const [cardLoading, setCardLoading] = useState(false);
+  const [cardSaving, setCardSaving] = useState(false);
+  const [cardEditorOpen, setCardEditorOpen] = useState(false);
 
   const loadPosts = useCallback(async (nextPage = 0, force = false, signal?: AbortSignal) => {
     setLoading(true);
@@ -111,6 +121,56 @@ export default function ProfilePage({ user, setUser }: { user: CurrentUser; setU
     reader.readAsDataURL(file);
   };
 
+  const selectCardPhoto = (file?: File) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      feedback.toast('Gunakan gambar JPG, PNG, atau WebP.', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setCardPhoto(String(reader.result || ''));
+    reader.readAsDataURL(file);
+  };
+
+  const loadProfileCards = async () => {
+    setCardLoading(true);
+    try {
+      const response = await api.get<ProfileCardItem[]>('/api/profile-cards/mine');
+      const cards = Array.isArray(response.data) ? response.data : [];
+      setProfileCards(cards);
+      const activeId = user.activeProfileCard?.id || 'DEFAULT:STARS';
+      setCardId(activeId);
+      const active = cards.find((card) => card.id === activeId) ?? user.activeProfileCard;
+      setCardName(active?.displayName || user.name || '');
+      setCardPhoto(active?.displayPhoto || user.picture || '');
+    } catch {
+      feedback.toast('Daftar kartu profil gagal dimuat.', 'error');
+    } finally {
+      setCardLoading(false);
+    }
+  };
+
+  const saveCard = async () => {
+    setCardSaving(true);
+    try {
+      if (cardId !== 'DEFAULT:STARS') {
+        await api.put(`/api/profile-cards/${cardId}/customize`, {
+          displayName: cardName.trim(),
+          displayPhoto: cardPhoto,
+        });
+      }
+      const response = await api.put<CurrentUser>('/api/profile-cards/active', { cardId });
+      setUser(response.data);
+      const refreshed = await api.get<ProfileCardItem[]>('/api/profile-cards/mine');
+      setProfileCards(Array.isArray(refreshed.data) ? refreshed.data : []);
+      feedback.toast('Kartu profil berhasil diperbarui.', 'success');
+    } catch (error) {
+      feedback.toast(getErrorMessage(error), 'error');
+    } finally {
+      setCardSaving(false);
+    }
+  };
+
   const activeCard = user.activeProfileCard;
   const identityCard = activeCard?.custom && activeCard.backgroundImage
     ? <ProfileCardRenderer user={user} card={activeCard} />
@@ -123,18 +183,18 @@ export default function ProfilePage({ user, setUser }: { user: CurrentUser; setU
           profile={user}
           identityCard={identityCard}
           badges={user.badges}
+          metrics={[
+            { label: 'Following', value: followingCount, onClick: () => setRelationsTab('following') },
+            { label: 'Followers', value: followerCount, onClick: () => setRelationsTab('followers') },
+            { label: 'Writings', value: stats.writings },
+            { label: 'Views', value: stats.views },
+            { label: 'Badges', value: user.badges?.length ?? 0 },
+          ]}
           action={(
             <button type="button" onClick={() => setEditOpen(true)} className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#ff1744] px-4 font-sans text-sm font-semibold text-white shadow-[3px_3px_0_#555] transition hover:bg-white hover:text-[#ff1744]">
               <Edit2 size={16} /> Edit Profil
             </button>
           )}
-          metrics={[
-            { label: 'Following', value: followingCount },
-            { label: 'Followers', value: followerCount },
-            { label: 'Writings', value: stats.writings },
-            { label: 'Views', value: stats.views },
-            { label: 'Badges', value: user.badges?.length ?? 0 },
-          ]}
         />
 
         <section className="mx-auto max-w-[1050px] px-3 py-6 sm:px-6">
@@ -168,9 +228,31 @@ export default function ProfilePage({ user, setUser }: { user: CurrentUser; setU
               <img src={picture || avatarFor(name)} alt="" className="h-14 w-14 rounded-full object-cover" />
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#333] px-4 py-2 text-sm text-[#bbb] hover:border-[#ff1744] hover:text-white"><ImagePlus size={16} /> Ganti foto<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => { selectPhoto(event.target.files?.[0]); event.currentTarget.value = ''; }} /></label>
             </div>
+            <section className="border-t border-[#333] pt-4">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div><h3 className="m-0 text-sm font-semibold text-white">Kartu profil</h3><p className="m-0 mt-1 text-xs text-[#888]">Pilih kartu dan sesuaikan nama/foto yang tercetak.</p></div>
+                <button type="button" onClick={() => { setCardEditorOpen((open) => !open); if (!cardEditorOpen) void loadProfileCards(); }} className="rounded-full border border-[#333] px-3 py-2 text-xs font-semibold text-[#bbb] hover:border-[#ff1744] hover:text-white">{cardEditorOpen ? 'Tutup' : 'Edit kartu'}</button>
+              </div>
+              {cardEditorOpen && <div className="space-y-3 rounded-xl bg-[#151515] p-3">
+                {cardLoading ? <p className="m-0 text-sm text-[#999]">Memuat kartu…</p> : <>
+                  <label className="block text-xs text-[#aaa]">Kartu aktif
+                    <select value={cardId} onChange={(event) => { const nextId = event.target.value; setCardId(nextId); const selected = profileCards.find((card) => card.id === nextId); setCardName(selected?.displayName || user.name || ''); setCardPhoto(selected?.displayPhoto || user.picture || ''); }} className="mt-1 h-10 w-full rounded-lg border border-[#333] bg-[#101010] px-3 text-sm text-white">
+                      {profileCards.map((card) => <option key={card.id} value={card.id}>{card.name}{card.id === 'DEFAULT:STARS' ? ' (default)' : ''}</option>)}
+                    </select>
+                  </label>
+                  {cardId !== 'DEFAULT:STARS' && <>
+                    <label className="block text-xs text-[#aaa]">Nama pada kartu<input value={cardName} onChange={(event) => setCardName(event.target.value)} maxLength={80} className="mt-1 h-10 w-full rounded-lg border border-[#333] bg-[#101010] px-3 text-sm text-white" /></label>
+                    <div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => setCardPhoto(picture || user.picture || '')} className="rounded-full border border-[#333] px-3 py-2 text-xs text-[#bbb] hover:border-[#ff1744]">Gunakan foto profil</button><label className="cursor-pointer rounded-full border border-[#333] px-3 py-2 text-xs text-[#bbb] hover:border-[#ff1744]">Pilih foto kartu<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => { selectCardPhoto(event.target.files?.[0]); event.currentTarget.value = ''; }} /></label></div>
+                    {profileCards.find((card) => card.id === cardId)?.backgroundImage && <ProfileCardRenderer user={{ ...user, name, picture }} card={{ ...profileCards.find((card) => card.id === cardId)!, displayName: cardName, displayPhoto: cardPhoto }} />}
+                  </>}
+                  <button type="button" onClick={() => void saveCard()} disabled={cardSaving} className="rounded-full bg-[#ff1744] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{cardSaving ? 'Menyimpan…' : 'Simpan kartu'}</button>
+                </>}
+              </div>}
+            </section>
           </div>
         </Modal>
       )}
+      {relationsTab && <ProfileRelationsDialog userId={user.userID} viewerUserId={user.userID} initialTab={relationsTab} onClose={() => setRelationsTab(null)} />}
     </main>
   );
 }

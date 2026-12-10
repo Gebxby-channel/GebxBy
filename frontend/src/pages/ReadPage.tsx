@@ -350,10 +350,8 @@ export default function ReadPage({ user }: { user: CurrentUser | null }) {
     const shareMediaUrl = getShareMediaUrl(content);
 
     return (
-        <div className="relative min-h-screen overflow-hidden bg-[#111] p-4 font-mono text-[#eee] md:p-10">
-            <div className="pointer-events-none fixed inset-0 z-10 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.1)_50%),linear-gradient(90deg,rgba(255,0,0,0.02),rgba(0,255,0,0.01),rgba(0,0,255,0.02))] bg-[length:100%_4px,3px_100%]" />
-
-            <div className="relative z-20 mx-auto max-w-5xl">
+        <div className="reader-shell min-h-screen p-3 font-sans text-[var(--app-text)] sm:p-5 md:p-8">
+            <div className="mx-auto max-w-3xl">
                 <ArticleActionRail
                     stats={stats}
                     content={content}
@@ -365,59 +363,56 @@ export default function ReadPage({ user }: { user: CurrentUser | null }) {
                     onShare={() => setShareOpen(true)}
                 />
 
-                <div className="mb-6 flex items-center justify-between gap-4 border-b border-[#222] pb-4">
+                <div className="mb-4 flex items-center justify-between gap-4 border-b border-[#222] pb-3">
                     <button
                         type="button"
                         onClick={() => navigate('/')}
                         className="group flex items-center gap-2 text-[#888] transition-all hover:text-white"
                     >
-                        <span className="h-2 w-2 bg-[#ff1744] group-hover:animate-pulse" />
-                        <span className="text-xs font-black uppercase tracking-widest">{'[<]'} Return to Database</span>
+                        <span className="text-sm">←</span>
+                        <span className="text-sm">Kembali ke beranda</span>
                     </button>
                 </div>
 
-                <main className="overflow-hidden border border-[#2a2a2a] bg-[#181818] shadow-2xl">
-                    <header className="border-b border-[#2a2a2a] bg-[#131313] p-6 md:p-9">
-                        <div className="mb-5 flex flex-wrap items-center gap-3">
-                            <span className="border border-[#ff1744] bg-[#ff1744] px-2 py-1 text-[9px] font-black uppercase tracking-widest text-white">
+                <main className="reader-paper overflow-hidden rounded-2xl border border-[#2a2a2a] shadow-sm">
+                    <header className="reader-paper-header border-b border-[#2a2a2a] px-5 py-5 sm:px-8 sm:py-7">
+                        <div className="mb-4 flex flex-wrap items-center gap-3">
+                            <span className="rounded-full border border-[#ff1744]/50 bg-[#ff1744]/10 px-3 py-1 text-xs font-semibold text-[#ff1744]">
                                 {getCategoryLabel(content.kategori)}
                             </span>
-                            <span className="flex items-center gap-1.5 font-mono text-[10px] font-black uppercase tracking-widest text-[#666]">
+                            <span className="flex items-center gap-1.5 text-xs text-[#777]">
                                 <CalendarDays size={13} />
                                 {formatArticleDate(content.createdAt)}
                             </span>
-                            <span className="font-mono text-[10px] font-black uppercase tracking-widest text-[#444]">
+                            <span className="text-xs text-[#888]">
                                 #{id?.substring(0, 8)}
                             </span>
                         </div>
-                        {!isThreadCategory(content.kategori) && <h1 className="mb-6 max-w-4xl break-words font-mono text-3xl font-black uppercase leading-tight tracking-normal text-white md:text-5xl">
+                        {!isThreadCategory(content.kategori) && <h1 className="mb-5 max-w-4xl break-words font-serif text-3xl font-semibold leading-tight tracking-tight text-[var(--app-text)] md:text-4xl">
                             <MentionText text={content.head} />
                         </h1>}
                         <ArticleAuthorBox author={content.user} viewerUserId={user?.userID} onOpenProfile={openUserProfile} />
                     </header>
 
                     <div
-                        className="p-5 text-left font-sans text-base leading-8 text-[#ccc] selection:bg-[#ff1744] selection:text-white sm:p-8 sm:text-lg md:p-12 md:text-justify [&_blockquote]:my-6 [&_blockquote]:border-l-4 [&_blockquote]:border-[#ff1744] [&_blockquote]:pl-4 [&_br]:block [&_div]:mb-4 [&_h1]:mb-5 [&_h1]:text-3xl [&_h1]:font-black [&_h2]:mb-4 [&_h2]:text-2xl [&_h2]:font-black [&_li]:mb-2 [&_ol]:my-6 [&_ol]:pl-6 [&_p]:mb-6 [&_p:last-child]:mb-0 [&_pre]:my-6 [&_pre]:overflow-x-auto [&_pre]:border [&_pre]:border-[#333] [&_pre]:bg-black [&_pre]:p-4 [&_ul]:my-6 [&_ul]:pl-6"
+                        className="reader-content p-5 text-left font-serif text-[17px] leading-[1.85] text-[var(--app-text-soft)] selection:bg-[#ff1744] selection:text-white sm:p-8 sm:text-lg md:p-10 [&_blockquote]:my-6 [&_blockquote]:border-l-4 [&_blockquote]:border-[#ff1744] [&_blockquote]:pl-4 [&_br]:block [&_div]:mb-4 [&_h1]:mb-5 [&_h1]:text-3xl [&_h1]:font-semibold [&_h2]:mb-4 [&_h2]:text-2xl [&_h2]:font-semibold [&_li]:mb-2 [&_ol]:my-6 [&_ol]:pl-6 [&_p]:mb-6 [&_p:last-child]:mb-0 [&_pre]:my-6 [&_pre]:overflow-x-auto [&_pre]:border [&_pre]:border-[#333] [&_pre]:bg-black [&_pre]:p-4 [&_ul]:my-6 [&_ul]:pl-6"
                         dangerouslySetInnerHTML={{ __html: safeBody }}
                     />
 
                     <ImageGallery images={content.images ?? []} title={content.head} />
 
-                    <footer className="flex justify-end border-t border-[#2a2a2a] bg-[#1a1a1a]/50 p-6">
-                        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.3em] text-[#444]">
-                            Akhir tulisan
-                        </p>
+                    <footer className="border-t border-[#2a2a2a] px-5 py-3 text-right text-xs text-[#777] sm:px-8">
+                        Akhir tulisan
                     </footer>
                     <div ref={readCompletionRef} className="h-2" aria-hidden="true" />
                 </main>
 
-                <section id="comments" className="mt-8 scroll-mt-6 border border-[#2a2a2a] bg-[#151515] p-4 md:p-6">
+                <section id="comments" className="reader-comments mt-6 scroll-mt-6 rounded-2xl border border-[#2a2a2a] p-4 md:p-6">
                     <div className="mb-6 flex flex-col gap-2 border-b border-[#2a2a2a] pb-4 md:flex-row md:items-end md:justify-between">
                         <div>
-                            <p className="m-0 font-mono text-[10px] font-black uppercase tracking-[0.35em] text-[#ff1744]">Discussion</p>
-                            <h2 className="m-0 mt-1 font-mono text-xl font-black uppercase tracking-widest text-white">Comment Thread</h2>
+                            <h2 className="m-0 font-sans text-lg font-semibold text-[var(--app-text)]">Diskusi</h2>
                         </div>
-                        <span className="font-mono text-[10px] font-bold uppercase text-[#666]">{stats?.commentCount ?? 0} Active Signal</span>
+                        <span className="text-xs text-[#777]">{stats?.commentCount ?? 0} komentar</span>
                     </div>
 
                     <div className="mb-8 flex flex-col gap-3">
@@ -445,7 +440,7 @@ export default function ReadPage({ user }: { user: CurrentUser | null }) {
                             disabled={!user || !commentBody.trim() || rootCommentPosting}
                             className="self-end border border-[#ff1744] px-5 py-2 font-mono text-[10px] font-black uppercase text-[#ff1744] transition-all hover:bg-[#ff1744] hover:text-white disabled:cursor-not-allowed disabled:border-[#333] disabled:text-[#444]"
                         >
-                            {rootCommentPosting ? 'Posting...' : 'Dispatch Comment'}
+                            {rootCommentPosting ? 'Mengirim…' : 'Kirim komentar'}
                         </button>
                     </div>
 
@@ -622,8 +617,8 @@ function ArticleActionRail({
     onShare: () => void;
 }) {
     return (
-        <aside className="fixed bottom-4 left-4 right-4 z-40 flex justify-center md:left-auto md:right-6 md:top-32 md:bottom-auto md:w-14">
-            <div className="flex items-center gap-2 border border-[#2a2a2a] bg-[#0b0b0b]/95 p-2 shadow-2xl shadow-black/50 backdrop-blur md:flex-col">
+        <aside className="sticky top-2 z-40 mb-4 flex justify-center">
+            <div className="flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full border border-[#2a2a2a] bg-[var(--app-surface)]/95 p-1.5 shadow-sm backdrop-blur sm:gap-2 sm:p-2">
                 <RailButton icon={<Eye size={16} />} label="Read count" value={stats?.viewCount ?? content.viewCount} />
                 <RailButton active={stats?.userVote === 'UP'} disabled={busy} icon={<ArrowBigUp size={17} />} label="UP" value={stats?.upCount ?? content.upCount} onClick={() => void onVote('UP')} />
                 <RailButton active={stats?.userVote === 'DOWN'} disabled={busy} icon={<ArrowBigDown size={17} />} label="DOWN" value={stats?.downCount ?? content.downCount} onClick={() => void onVote('DOWN')} />
@@ -660,7 +655,7 @@ function RailButton({
         </>
     );
 
-    const className = `flex h-11 min-w-11 items-center justify-center gap-1 border px-2 font-mono text-[9px] font-black uppercase transition-all disabled:cursor-wait md:w-11 md:flex-col md:px-0 ${
+    const className = `flex h-10 min-w-10 items-center justify-center gap-1 rounded-full border px-2 font-sans text-xs font-medium transition-all disabled:cursor-wait ${
         active
             ? 'border-[#ff1744] bg-[#ff1744] text-white'
             : danger

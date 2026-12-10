@@ -23,6 +23,9 @@ public interface ContentRepository extends MongoRepository<Content, UUID> {
     })
     gebxby.gebxbyblog.dto.ContentProfileStatsResponse summarizePublishedProfile(UUID userId);
 
+    @Query(value = "{ 'user.userID': ?0 }", fields = "{ 'status': 1, 'upCount': 1, 'commentCount': 1, 'viewCount': 1 }")
+    List<Content> findProfileStatsFieldsByAuthorId(UUID userId);
+
     @Query(value = "{ 'user.userID': ?0, 'status': 'DRAFT' }", count = true)
     long countDraftsByAuthor(UUID userId);
 

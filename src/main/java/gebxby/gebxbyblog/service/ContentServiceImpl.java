@@ -320,17 +320,31 @@ public class ContentServiceImpl implements ContentService {
 
     @Override
     public ContentProfileStatsResponse getProfileStats(UUID authorId) {
-        ContentProfileStatsResponse stats = contentRepository.summarizePublishedProfile(authorId);
-        long drafts = contentRepository.countDraftsByAuthor(authorId);
-        if (stats == null) return new ContentProfileStatsResponse(0, drafts, 0, 0, 0);
-        return new ContentProfileStatsResponse(stats.writings(), drafts, stats.up(), stats.comments(), stats.views());
+        return calculateProfileStats(authorId, true);
     }
 
     @Override
     public ContentProfileStatsResponse getPublicProfileStats(UUID authorId) {
-        ContentProfileStatsResponse stats = contentRepository.summarizePublishedProfile(authorId);
-        return stats == null ? new ContentProfileStatsResponse(0, 0, 0, 0, 0)
-                : new ContentProfileStatsResponse(stats.writings(), 0, stats.up(), stats.comments(), stats.views());
+        return calculateProfileStats(authorId, false);
+    }
+
+    private ContentProfileStatsResponse calculateProfileStats(UUID authorId, boolean includeDrafts) {
+        long writings = 0;
+        long drafts = 0;
+        long up = 0;
+        long comments = 0;
+        long views = 0;
+        for (Content content : contentRepository.findProfileStatsFieldsByAuthorId(authorId)) {
+            if (isPublished(content)) {
+                writings++;
+                up += content.getUpCount();
+                comments += content.getCommentCount();
+                views += content.getViewCount();
+            } else if (includeDrafts && isDraft(content)) {
+                drafts++;
+            }
+        }
+        return new ContentProfileStatsResponse(writings, drafts, up, comments, views);
     }
 
     @Override

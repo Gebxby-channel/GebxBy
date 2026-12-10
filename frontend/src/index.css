@@ -273,6 +273,11 @@ textarea:focus-visible,
     letter-spacing: 0.025em;
 }
 
+/* Keep labels readable in normal sentence case instead of shouting. */
+.uppercase {
+    text-transform: none !important;
+}
+
 .bg-\[\#121212\],
 .bg-\[\#141414\],
 .bg-\[\#151515\],
@@ -403,7 +408,8 @@ html[data-theme="light"] .bg-black {
 }
 
 html[data-theme="light"] .archive-card {
-    background-color: rgba(255, 255, 255, 0.52);
+    background: #ffffff !important;
+    color: #1f2937;
 }
 
 html[data-theme="light"] .archive-card:hover {
@@ -460,4 +466,59 @@ html[data-theme="light"] .opacity-90 {
 html[data-theme="light"] .shadow-2xl,
 html[data-theme="light"] .shadow-md {
     box-shadow: 0 14px 35px rgba(15, 23, 42, 0.08) !important;
+}
+
+html[data-theme="light"] .terminal-grid aside.sticky {
+    background: #ffffff !important;
+    border-color: #e5e7eb !important;
+}
+
+html[data-theme="light"] .terminal-grid aside.sticky nav a:not([aria-current="page"]) {
+    color: #4b5563 !important;
+}
+
+html[data-theme="light"] .terminal-grid aside.sticky nav a[aria-current="page"] {
+    background: #f1f5f9 !important;
+    color: #111827 !important;
+}
+
+html[data-theme="light"] .terminal-grid aside.sticky nav a:hover {
+    background: #f1f5f9 !important;
+    color: #111827 !important;
+}
+
+html[data-theme="light"] .bg-\[\#100707\],
+html[data-theme="light"] .bg-\[\#0c0c0c\],
+html[data-theme="light"] .bg-\[\#080808\],
+html[data-theme="light"] .bg-\[\#050505\],
+html[data-theme="light"] .bg-\[\#090909\] {
+    background-color: #ffffff !important;
+}
+
+html[data-theme="light"] .bg-\[\#1a3a63\] .text-white,
+html[data-theme="light"] .bg-\[\#1a3a63\] {
+    color: #ffffff !important;
+}
+
+.reader-shell {
+    background: var(--app-bg);
+}
+
+.reader-paper {
+    background: var(--app-surface);
+    color: var(--app-text);
+}
+
+.reader-paper-header,
+.reader-comments {
+    background: var(--app-surface-2);
+}
+
+.reader-content {
+    color: var(--app-text-soft);
+}
+
+html[data-theme="light"] .reader-content [style*="color: white"],
+html[data-theme="light"] .reader-content [style*="color:#fff"] {
+    color: #111827 !important;
 }

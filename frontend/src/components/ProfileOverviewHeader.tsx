@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { PublicUser } from '../types/forum';
 import BadgeStrip from './BadgeStrip';
 
-export type ProfileMetricItem = { label: string; value: number | string };
+export type ProfileMetricItem = { label: string; value: number | string; onClick?: () => void };
 
 export default function ProfileOverviewHeader({
   profile,
@@ -32,17 +32,17 @@ export default function ProfileOverviewHeader({
         </div>
         <div className="grid grid-cols-5 gap-1 rounded-2xl bg-[#151515] p-3 sm:gap-2 sm:p-4">
           {metrics.map((metric) => (
-            <div key={metric.label} className="min-w-0 px-1 text-center font-sans">
-              <p className="m-0 truncate text-[10px] text-[#aaa] sm:text-sm">{metric.label}</p>
-              <p className="m-0 mt-1 truncate text-sm font-semibold text-white sm:text-base">{metric.value}</p>
-            </div>
+            <button key={metric.label} type="button" onClick={metric.onClick} disabled={!metric.onClick} className={`min-w-0 rounded-lg px-1 py-1 text-center font-sans ${metric.onClick ? 'cursor-pointer transition-colors hover:bg-white/10' : 'cursor-default'}`}>
+              <span className="m-0 block truncate text-[10px] text-[#aaa] sm:text-sm">{metric.label}</span>
+              <span className="m-0 mt-1 block truncate text-sm font-semibold text-white sm:text-base">{metric.value}</span>
+            </button>
           ))}
         </div>
+        {badges?.length ? <div className="flex flex-wrap gap-2"><BadgeStrip badges={badges} compact /></div> : null}
       </div>
       <div className="min-w-0 border border-[#333] bg-[#0c0c0c] p-2.5 sm:p-3">
         <p className="m-0 mb-2 px-1 font-mono text-[9px] uppercase tracking-[0.35em] text-[#777]">Personnel ID Card</p>
         {identityCard}
-        {badges?.length ? <div className="mt-2"><BadgeStrip badges={badges} compact /></div> : null}
       </div>
     </section>
   );

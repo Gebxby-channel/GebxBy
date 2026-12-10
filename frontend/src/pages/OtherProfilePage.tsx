@@ -9,6 +9,7 @@ import { useFeedback } from '../components/feedback';
 import ProfileCardRenderer from '../components/ProfileCardRenderer';
 import { LazyRenderList } from '../components/LazyRender';
 import ProfileOverviewHeader from '../components/ProfileOverviewHeader';
+import ProfileRelationsDialog, { type ProfileRelationTab } from '../components/ProfileRelationsDialog';
 
 type PublicProfileStats = { writings: number; drafts: number; up: number; comments: number; views: number };
 
@@ -35,6 +36,7 @@ export default function OtherProfilePage({ user }: { user: CurrentUser | null })
     const [actionBusy, setActionBusy] = useState(false);
     const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
     const [isFollowing, setIsFollowing] = useState(false);
+    const [relationsTab, setRelationsTab] = useState<ProfileRelationTab | null>(null);
     const navigate = useNavigate();
     const isMyOwnProfile = String(user?.userID) === String(userId);
 
@@ -289,8 +291,8 @@ export default function OtherProfilePage({ user }: { user: CurrentUser | null })
                                 </button>
                             ) : undefined}
                             metrics={[
-                                { label: 'Following', value: followingCount },
-                                { label: 'Followers', value: followerCount },
+                                { label: 'Following', value: followingCount, onClick: () => setRelationsTab('following') },
+                                { label: 'Followers', value: followerCount, onClick: () => setRelationsTab('followers') },
                                 { label: 'Writings', value: profileStats.writings },
                                 { label: 'Views', value: profileStats.views },
                                 { label: 'Badges', value: displayUser.badges?.length ?? 0 },
@@ -512,6 +514,7 @@ export default function OtherProfilePage({ user }: { user: CurrentUser | null })
                     </div>
                 </div>
             )}
+            {relationsTab && displayUser && <ProfileRelationsDialog userId={displayUser.userID} viewerUserId={user?.userID} initialTab={relationsTab} onClose={() => setRelationsTab(null)} />}
         </main>
     );
 }
